@@ -568,7 +568,7 @@
     }
     if (fn === "rpc_get_hot_clubs") {
       return [
-        { club_name: "Marry Me 클럽", member_count: 2, week_logs: 12, total_lost_kg: 1.48 },
+        { club_name: "Panopticon 클럽", member_count: 2, week_logs: 12, total_lost_kg: 1.48 },
         { club_name: "여름까지 -10kg", member_count: 3, week_logs: 9, total_lost_kg: 0.95 },
       ];
     }

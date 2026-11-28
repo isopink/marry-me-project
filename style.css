@@ -446,11 +446,18 @@ button.brand {
 button.brand:active {
   opacity: 0.7;
 }
-.brand-dot {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--red);
+.brand-logo {
+  width: 22px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.brand-logo svg {
+  width: 22px;
+  height: 22px;
+  display: block;
 }
 .brand-title {
   font-size: 19px;
