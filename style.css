@@ -2116,6 +2116,32 @@ button.brand:active {
   flex-direction: column;
   gap: 14px;
 }
+.field-hint {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--red-text);
+  margin-top: 2px;
+}
+.device-lock {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 6px 2px;
+}
+.device-lock h4 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--ink);
+  letter-spacing: -0.02em;
+}
+.device-lock p {
+  margin: 0 0 6px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--muted);
+  line-height: 1.5;
+}
 .step-head {
   display: flex;
   align-items: center;

@@ -6,6 +6,8 @@
   const KCAL_PER_KG = 7700;
   const SESSION_KEY = "marry_me_session_v1";
   const LAST_CODE_KEY = "marry_me_last_code_v1";
+  const DEVICE_ID_KEY = "marry_me_device_id_v1";
+  const DEVICE_MEMBER_KEY = "marry_me_device_member_v1";
   const MEALS = [["b", "아침"], ["l", "점심"], ["d", "저녁"], ["s", "간식"]];
   const MACROS = [["p", "단백질"], ["c", "탄수화물"], ["f", "지방"]];
   const WD = "일월화수목금토";
@@ -353,6 +355,27 @@
   }
   function loadLastCode() {
     try { return localStorage.getItem(LAST_CODE_KEY) || ""; } catch { return ""; }
+  }
+  function getDeviceId() {
+    try {
+      let id = localStorage.getItem(DEVICE_ID_KEY);
+      if (!id) {
+        id = (window.crypto && typeof window.crypto.randomUUID === "function")
+          ? window.crypto.randomUUID()
+          : ("dev-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 12));
+        localStorage.setItem(DEVICE_ID_KEY, id);
+      }
+      return id;
+    } catch {
+      return "";
+    }
+  }
+  function loadDeviceMember() {
+    try { return JSON.parse(localStorage.getItem(DEVICE_MEMBER_KEY) || "null"); } catch { return null; }
+  }
+  function saveDeviceMember(info) {
+    if (!info || !info.name) return;
+    try { localStorage.setItem(DEVICE_MEMBER_KEY, JSON.stringify({ name: info.name, code: info.code || "" })); } catch {}
   }
   function loadSession() {
     try { return JSON.parse(localStorage.getItem(SESSION_KEY) || "null"); } catch { return null; }
@@ -1279,18 +1302,22 @@
   function showAuth(bannerMsg = "") {
     $("appView").hidden = true;
     $("authView").hidden = false;
-    const savedCode = inviteCodeParam || loadLastCode();
+    const reg = loadDeviceMember();
+    const savedCode = inviteCodeParam || reg?.code || loadLastCode();
     if (savedCode && $("l_code") && !$("l_code").value) $("l_code").value = savedCode;
-    if (inviteCodeParam) {
+    if (reg?.name && $("l_name") && !$("l_name").value) $("l_name").value = reg.name;
+    if (inviteCodeParam && !reg) {
       if ($("s_code")) $("s_code").value = inviteCodeParam;
       S.clubMode = "join";
       S.authTab = "signup";
       S.signupStep = 1;
+    } else if (reg) {
+      S.authTab = "login";
     }
     if (bannerMsg) {
       $("authBanner").textContent = bannerMsg;
       $("authBanner").hidden = false;
-    } else if (inviteCodeParam) {
+    } else if (inviteCodeParam && !reg) {
       $("authBanner").textContent = `참여 코드 ${inviteCodeParam}로 초대받았어요. 닉네임과 비밀번호를 입력해 주세요!`;
       $("authBanner").hidden = false;
     } else {
@@ -1313,6 +1340,19 @@
   }
 
   function setSignupStep(step) {
+    const reg = loadDeviceMember();
+    const lockBox = $("deviceLockBox");
+    if (reg && !isDemo) {
+      if (lockBox) {
+        lockBox.hidden = false;
+        const desc = $("deviceLockDesc");
+        if (desc) desc.textContent = `한 기기당 한 명만 가입할 수 있어요. 기존 계정(${reg.name})으로 로그인해 주세요.`;
+      }
+      [1, 2, 3].forEach((n) => { const p = $(`signupStep${n}`); if (p) p.hidden = true; });
+      return;
+    }
+    if (lockBox) lockBox.hidden = true;
+
     S.signupStep = Math.max(1, Math.min(3, step));
     [1, 2, 3].forEach((n) => {
       const pane = $(`signupStep${n}`);
@@ -1431,6 +1471,9 @@
     }
   });
 
+  if ($("goLoginFromLock")) {
+    $("goLoginFromLock").onclick = () => setAuthTab("login");
+  }
   if ($("step1Next")) {
     $("step1Next").onclick = () => {
       const name = $("s_name").value.trim();
@@ -1486,6 +1529,7 @@
       const pinHash = await hashPin(code, name, pin);
       const res = await callRpc("rpc_login", { p_code: code, p_name: name, p_pin_hash: pinHash });
       saveSession(res.token, code);
+      saveDeviceMember({ name, code });
       await loadMe(res.token);
       toast(`${nickOf(S.member)}님, 환영해요!`);
     } catch (err) {
@@ -1501,6 +1545,12 @@
 
   $("signupForm").addEventListener("submit", async (e) => {
     e.preventDefault();
+    const existingReg = loadDeviceMember();
+    if (existingReg && !isDemo) {
+      toast(`이 기기에는 이미 ${existingReg.name} 계정으로 가입되어 있어요`);
+      setAuthTab("login");
+      return;
+    }
     const isJoin = S.clubMode === "join";
     const code = isJoin ? $("s_code").value.trim().toUpperCase() : genGroupCode();
     const name = $("s_name").value.trim();
@@ -1539,7 +1589,8 @@
     try {
       const pinHash = await hashPin(code, name, pin);
       const rpcName = isJoin ? "rpc_join_group" : "rpc_create_group";
-      const payload = {
+      const deviceId = getDeviceId();
+      const basePayload = {
         p_code: code,
         p_name: name,
         p_pin_hash: pinHash,
@@ -1552,9 +1603,22 @@
         p_show_weight: showWeight,
         p_settings: settings,
       };
-      if (!isJoin) payload.p_club_name = `${name}의 다이어트`;
-      const res = await callRpc(rpcName, payload);
-      saveSession(res.token, res.group?.code || code);
+      if (!isJoin) basePayload.p_club_name = `${name}의 다이어트`;
+
+      let res;
+      try {
+        res = await callRpc(rpcName, deviceId ? { ...basePayload, p_device_id: deviceId } : basePayload);
+      } catch (rpcErr) {
+        // Fallback cleanly if Supabase schema.sql hasn't been re-run with p_device_id yet
+        if (rpcErr.message === "SCHEMA_MISSING" && deviceId) {
+          res = await callRpc(rpcName, basePayload);
+        } else {
+          throw rpcErr;
+        }
+      }
+      const finalCode = res.group?.code || code;
+      saveSession(res.token, finalCode);
+      saveDeviceMember({ name, code: finalCode });
       await loadMe(res.token);
       toast(isJoin ? "클럽에 참여했어요!" : "시작할 준비가 끝났어요!");
     } catch (err) {

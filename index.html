@@ -57,6 +57,13 @@
 
         <!-- 3-Step Friendly Onboarding Form -->
         <form id="signupForm" class="form" novalidate hidden>
+          <!-- Device Already Registered Lock State -->
+          <div class="wide device-lock" id="deviceLockBox" hidden>
+            <h4>이 기기에는 이미 가입된 계정이 있어요</h4>
+            <p id="deviceLockDesc">한 기기당 한 명만 가입할 수 있어요. 기존 계정으로 로그인해 주세요.</p>
+            <button type="button" class="primary full" id="goLoginFromLock">로그인하러 가기</button>
+          </div>
+
           <!-- Step 1: Nickname & Password -->
           <div class="wide step-pane" id="signupStep1">
             <div class="step-head">
@@ -64,7 +71,7 @@
               <h4>닉네임과 비밀번호를 정해 주세요</h4>
             </div>
             <div class="form">
-              <label class="wide">닉네임<input id="s_name" maxlength="20"></label>
+              <label class="wide">닉네임<input id="s_name" maxlength="20"><span class="field-hint">닉네임은 가입 후 변경할 수 없어요</span></label>
               <label class="wide">비밀번호<input id="s_pin" type="password" inputmode="numeric" pattern="[0-9]{4,6}" minlength="4" maxlength="6"></label>
               <div class="wide reveal-wrap" id="step1NextWrap">
                 <div class="reveal-inner">
@@ -513,7 +520,6 @@
       </div>
       <form class="form" id="targetForm">
         <h4>프로필 및 목표</h4>
-        <label class="wide">활동 닉네임<input id="p_nickname" maxlength="20"></label>
         <label class="half">성별
           <select id="p_sex">
             <option value="male">남성</option>

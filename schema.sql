@@ -26,9 +26,13 @@ CREATE TABLE IF NOT EXISTS public.members (
   start_date date NOT NULL DEFAULT CURRENT_DATE,
   show_weight boolean NOT NULL DEFAULT false,
   settings jsonb NOT NULL DEFAULT '{}'::jsonb,
+  device_id text,
   created_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (group_id, name)
 );
+
+ALTER TABLE public.members ADD COLUMN IF NOT EXISTS device_id text;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_members_device_id_unique ON public.members(device_id) WHERE device_id IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS public.member_sessions (
   token text PRIMARY KEY,
@@ -98,6 +102,7 @@ AS $$
 $$;
 
 -- 4. RPC: Create group + first member
+DROP FUNCTION IF EXISTS public.rpc_create_group(text, text, text, text, numeric, numeric, numeric, date, date, boolean, jsonb, text);
 CREATE OR REPLACE FUNCTION public.rpc_create_group(
   p_code text,
   p_name text,
@@ -110,7 +115,8 @@ CREATE OR REPLACE FUNCTION public.rpc_create_group(
   p_start_date date DEFAULT CURRENT_DATE,
   p_show_weight boolean DEFAULT false,
   p_settings jsonb DEFAULT '{}'::jsonb,
-  p_club_name text DEFAULT NULL
+  p_club_name text DEFAULT NULL,
+  p_device_id text DEFAULT NULL
 )
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -121,6 +127,7 @@ DECLARE
   v_code text := upper(trim(p_code));
   v_name text := trim(p_name);
   v_club_name text := COALESCE(NULLIF(trim(COALESCE(p_club_name, '')), ''), v_name || '의 클럽');
+  v_device_id text := NULLIF(trim(COALESCE(p_device_id, '')), '');
   v_group public.groups;
   v_member public.members;
   v_token text;
@@ -129,7 +136,10 @@ BEGIN
     RAISE EXCEPTION '초대 코드는 4~16자여야 해요.';
   END IF;
   IF char_length(v_name) < 1 OR char_length(v_name) > 20 THEN
-    RAISE EXCEPTION '이름은 1~20자여야 해요.';
+    RAISE EXCEPTION '닉네임은 1~20자여야 해요.';
+  END IF;
+  IF v_device_id IS NOT NULL AND EXISTS (SELECT 1 FROM public.members WHERE device_id = v_device_id) THEN
+    RAISE EXCEPTION '이 기기에는 이미 가입된 계정이 있어요. 기존 계정으로 로그인해 주세요.';
   END IF;
   IF EXISTS (SELECT 1 FROM public.groups WHERE code = v_code) THEN
     RAISE EXCEPTION '이미 사용 중인 초대 코드예요. 다시 시도해 주세요.';
@@ -141,12 +151,12 @@ BEGIN
 
   INSERT INTO public.members (
     group_id, name, pin_hash, sex, height_cm,
-    start_weight, goal_weight, goal_date, start_date, show_weight, settings
+    start_weight, goal_weight, goal_date, start_date, show_weight, settings, device_id
   )
   VALUES (
     v_group.id, v_name, p_pin_hash, p_sex, p_height_cm,
     p_start_weight, p_goal_weight, p_goal_date, COALESCE(p_start_date, CURRENT_DATE),
-    COALESCE(p_show_weight, false), COALESCE(p_settings, '{}'::jsonb)
+    COALESCE(p_show_weight, false), COALESCE(p_settings, '{}'::jsonb), v_device_id
   )
   RETURNING * INTO v_member;
 
@@ -162,6 +172,7 @@ END;
 $$;
 
 -- 5. RPC: Join existing group by invite code
+DROP FUNCTION IF EXISTS public.rpc_join_group(text, text, text, text, numeric, numeric, numeric, date, date, boolean, jsonb);
 CREATE OR REPLACE FUNCTION public.rpc_join_group(
   p_code text,
   p_name text,
@@ -173,7 +184,8 @@ CREATE OR REPLACE FUNCTION public.rpc_join_group(
   p_goal_date date,
   p_start_date date DEFAULT CURRENT_DATE,
   p_show_weight boolean DEFAULT false,
-  p_settings jsonb DEFAULT '{}'::jsonb
+  p_settings jsonb DEFAULT '{}'::jsonb,
+  p_device_id text DEFAULT NULL
 )
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -183,31 +195,36 @@ AS $$
 DECLARE
   v_code text := upper(trim(p_code));
   v_name text := trim(p_name);
+  v_device_id text := NULLIF(trim(COALESCE(p_device_id, '')), '');
   v_group public.groups;
   v_member public.members;
   v_token text;
 BEGIN
   SELECT * INTO v_group FROM public.groups WHERE code = v_code;
   IF NOT FOUND THEN
-    RAISE EXCEPTION '존재하지 않는 초대 코드예요.';
+    RAISE EXCEPTION '존재하지 않는 참여 코드예요.';
   END IF;
 
   IF char_length(v_name) < 1 OR char_length(v_name) > 20 THEN
-    RAISE EXCEPTION '이름은 1~20자여야 해요.';
+    RAISE EXCEPTION '닉네임은 1~20자여야 해요.';
+  END IF;
+
+  IF v_device_id IS NOT NULL AND EXISTS (SELECT 1 FROM public.members WHERE device_id = v_device_id) THEN
+    RAISE EXCEPTION '이 기기에는 이미 가입된 계정이 있어요. 기존 계정으로 로그인해 주세요.';
   END IF;
 
   IF EXISTS (SELECT 1 FROM public.members WHERE group_id = v_group.id AND name = v_name) THEN
-    RAISE EXCEPTION '그룹에 이미 같은 이름이 있어요. 다른 이름을 입력하거나 로그인해 주세요.';
+    RAISE EXCEPTION '클럽에 이미 같은 닉네임이 있어요. 다른 닉네임을 입력하거나 로그인해 주세요.';
   END IF;
 
   INSERT INTO public.members (
     group_id, name, pin_hash, sex, height_cm,
-    start_weight, goal_weight, goal_date, start_date, show_weight, settings
+    start_weight, goal_weight, goal_date, start_date, show_weight, settings, device_id
   )
   VALUES (
     v_group.id, v_name, p_pin_hash, p_sex, p_height_cm,
     p_start_weight, p_goal_weight, p_goal_date, COALESCE(p_start_date, CURRENT_DATE),
-    COALESCE(p_show_weight, false), COALESCE(p_settings, '{}'::jsonb)
+    COALESCE(p_show_weight, false), COALESCE(p_settings, '{}'::jsonb), v_device_id
   )
   RETURNING * INTO v_member;
 
@@ -680,9 +697,9 @@ AS $$
 $$;
 
 -- 13. Grant execute permissions to anon & authenticated
-GRANT EXECUTE ON FUNCTION public.rpc_create_group(text, text, text, text, numeric, numeric, numeric, date, date, boolean, jsonb, text) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.rpc_create_group(text, text, text, text, numeric, numeric, numeric, date, date, boolean, jsonb, text, text) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.rpc_get_hot_clubs(int, date) TO anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.rpc_join_group(text, text, text, text, numeric, numeric, numeric, date, date, boolean, jsonb) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.rpc_join_group(text, text, text, text, numeric, numeric, numeric, date, date, boolean, jsonb, text) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.rpc_login(text, text, text) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.rpc_logout(text) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.rpc_get_me(text) TO anon, authenticated;
