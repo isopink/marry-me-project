@@ -16,9 +16,9 @@ const PREFERRED_MODEL = (Deno.env.get("GEMINI_MODEL") || "").trim();
 const MODEL_CANDIDATES = Array.from(
   new Set([
     ...(PREFERRED_MODEL ? [PREFERRED_MODEL] : []),
+    "gemini-3.8-flash",
+    "gemini-3.8-flash-lite",
     "gemini-2.5-flash",
-    "gemini-2.5-flash-lite",
-    "gemini-2.0-flash",
   ])
 );
 
