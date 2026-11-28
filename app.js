@@ -1021,22 +1021,52 @@
       streak: calcStreak(m.logs, todayStr),
     })).sort((a, b) => (b.weekLostKg - a.weekLostKg) || (b.compliantDays - a.compliantDays) || (b.loggedDays - a.loggedDays));
 
+    if ($("lbSub")) $("lbSub").textContent = `${S.group.name ? S.group.name + " " : ""}${members.length}명 순위`;
+
     $("clubLeaderboard").innerHTML = `
       <div class="card-head">
         <h3>이번 주 순위</h3>
         <span class="head-sub">이번 주</span>
       </div>
       ${weekStats.map((w, idx) => `
-        <div class="lb-row">
+        <button type="button" class="lb-row clickable" data-member="${esc(w.member.id)}">
           <div class="lb-rank${idx === 0 ? " top1" : ""}">${idx + 1}</div>
           <div>
             <div><strong>${esc(nickOf(w.member))}</strong></div>
             <div class="lb-sub num">${w.streak > 0 ? `${w.streak}일 연속` : `기록 ${w.loggedDays}일`}</div>
           </div>
           <div class="lb-val num">${w.weekLostKg > 0 ? "−" : w.weekLostKg < 0 ? "+" : ""}${Math.abs(w.weekLostKg).toFixed(2)} kg</div>
-        </div>
-      `).join("")}
+        </button>
+      `).join("") || `<div class="empty">아직 이번 주 기록이 없어요</div>`}
     `;
+
+    if ($("clubTotalLeaderboard")) {
+      const totalSorted = [...members].sort((a, b) =>
+        (Number(b.progress_pct) || 0) - (Number(a.progress_pct) || 0) ||
+        (Number(b.est_lost_kg) || 0) - (Number(a.est_lost_kg) || 0)
+      );
+      $("clubTotalLeaderboard").innerHTML = `
+        <div class="card-head">
+          <h3>누적 달성률 순위</h3>
+          <span class="head-sub">전체 기간</span>
+        </div>
+        ${totalSorted.map((m, idx) => {
+          const pct = Math.max(0, Math.min(100, Number(m.progress_pct) || 0));
+          const lost = Number(m.est_lost_kg) || 0;
+          const lostStr = `${lost > 0 ? "−" : lost < 0 ? "+" : ""}${Math.abs(lost).toFixed(2)} kg`;
+          return `
+            <button type="button" class="lb-row clickable" data-member="${esc(m.id)}">
+              <div class="lb-rank${idx === 0 ? " top1" : ""}">${idx + 1}</div>
+              <div>
+                <div><strong>${esc(nickOf(m))}</strong></div>
+                <div class="lb-sub num">누적 ${lostStr}</div>
+              </div>
+              <div class="lb-val num">${pct}%</div>
+            </button>
+          `;
+        }).join("") || `<div class="empty">아직 멤버가 없어요</div>`}
+      `;
+    }
 
     // Cheer target dropdown
     const prevVal = $("cheerTo").value;
@@ -1346,8 +1376,8 @@
   }
 
   /* ---------- Auth UI ---------- */
-  async function loadHotClubs() {
-    const el = $("hotClubsList");
+  async function loadHotClubs(targetElId = "hotClubsList") {
+    const el = $(targetElId);
     if (!el) return;
     try {
       const list = await callRpc("rpc_get_hot_clubs", { p_limit: 5, p_today: ymd(new Date()) });
@@ -1457,6 +1487,10 @@
     });
     const navBar = $("dateNavBar");
     if (navBar) navBar.hidden = !(S.tab === "home" || S.tab === "diet");
+    if (S.tab === "leaderboard") {
+      refreshClub(true);
+      loadHotClubs("globalHotClubs");
+    }
     window.scrollTo({ top: 0, behavior: "instant" });
   }
 
@@ -2458,6 +2492,12 @@
   $("copyCodeBtn").onclick = copyInviteCode;
   $("settingsCopyCode").onclick = copyInviteCode;
   $("refreshClubBtn").onclick = () => refreshClub(false);
+  if ($("refreshLbBtn")) {
+    $("refreshLbBtn").onclick = () => {
+      refreshClub(false);
+      loadHotClubs("globalHotClubs");
+    };
+  }
 
   // Join another club later (from solo or switching club)
   const setJoinClubOpen = (open) => {

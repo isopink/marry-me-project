@@ -407,16 +407,12 @@
             </div>
           </div>
 
-          <div id="clubWinner" class="winner-card"></div>
-
           <div class="card members-wrap">
             <div class="card-head">
               <h3>함께하는 멤버</h3>
             </div>
             <div id="clubMembers" class="club-grid"></div>
           </div>
-
-          <div id="clubLeaderboard" class="card lb-card"></div>
 
           <div class="card cheer-card">
             <div class="card-head">
@@ -434,6 +430,37 @@
               </div>
             </form>
             <div id="cheerList" class="cheer-list"></div>
+          </div>
+        </section>
+      </div>
+
+      <!-- ==================== TAB 4: 순위 (리더보드) ==================== -->
+      <div class="tab-panel" data-tabpanel="leaderboard" hidden>
+        <section class="tab-stack">
+          <div class="card club-header-card">
+            <div class="club-title-row">
+              <div>
+                <h2 class="page-title">리더보드</h2>
+                <div class="club-sub" id="lbSub">우리 클럽과 전체 순위</div>
+              </div>
+              <button type="button" class="icon-btn soft" id="refreshLbBtn" aria-label="새로고침">
+                <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/><path d="M21 3v5h-5"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <div id="clubWinner" class="winner-card"></div>
+
+          <div id="clubLeaderboard" class="card lb-card"></div>
+
+          <div id="clubTotalLeaderboard" class="card lb-card"></div>
+
+          <div class="card lb-card">
+            <div class="card-head">
+              <h3>전체 인기 클럽</h3>
+              <span class="head-sub">최근 7일</span>
+            </div>
+            <div id="globalHotClubs"><div class="empty">불러오는 중...</div></div>
           </div>
         </section>
       </div>
@@ -537,6 +564,17 @@
           <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
         </svg>
         <span>클럽</span>
+      </button>
+      <button type="button" class="tab-btn" data-tab="leaderboard">
+        <svg class="tab-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/>
+          <path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/>
+          <path d="M4 22h16"/>
+          <path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/>
+          <path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/>
+          <path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/>
+        </svg>
+        <span>순위</span>
       </button>
       <button type="button" class="tab-btn" data-tab="records">
         <svg class="tab-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
