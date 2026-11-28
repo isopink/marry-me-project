@@ -240,6 +240,8 @@
     sel: null,
     qty: 1,
     editing: null,
+    openHomeMeal: null,
+    openDiaryItem: null,
     reco: [],
     recoMeal: null,
     recoLeft: 0,
@@ -660,10 +662,10 @@
     const remEl = $("kcalRemain");
     if (remEl) {
       remEl.textContent = kcalOver
-        ? `목표보다 ${fmt(Math.abs(kcalDiff))} kcal 초과했어요`
+        ? `${fmt(Math.abs(kcalDiff))} kcal 초과`
         : kcalDiff === 0
-          ? "오늘 목표 칼로리를 딱 맞췄어요!"
-          : `목표까지 ${fmt(kcalDiff)} kcal 남았어요`;
+          ? "오늘 목표 달성!"
+          : `${fmt(kcalDiff)} kcal 남음`;
       remEl.classList.toggle("is-over", kcalOver);
     }
     const barEl = $("kcalBar");
@@ -692,7 +694,8 @@
     if (document.activeElement !== $("weightIn")) $("weightIn").value = d.weight ?? "";
     if (document.activeElement !== $("memoIn")) $("memoIn").value = d.memo ?? "";
 
-    // Home meal summary
+    // Home meal summary (clickable to expand detailed macros)
+    const chevDown = `<svg class="chev-row" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>`;
     const homeMealEl = $("homeMealSummary");
     if (homeMealEl) {
       homeMealEl.innerHTML = d.items.length
@@ -700,15 +703,35 @@
           const its = d.items.filter((i) => i.meal === k);
           const mt = sum(its);
           const names = its.map((i) => i.name).join(", ");
-          return `<div class="home-meal-row"><div class="home-meal-left"><span class="meal-tag">${n}</span><span class="home-meal-desc">${esc(names)}</span></div><span class="home-meal-kcal num">${fmt(mt.kcal)} kcal</span></div>`;
+          const open = S.openHomeMeal === k;
+          return `
+            <div class="home-meal-block${open ? " is-open" : ""}">
+              <button type="button" class="home-meal-row" data-homemeal="${k}" aria-expanded="${open}">
+                <span class="home-meal-left"><span class="meal-tag">${n}</span><span class="home-meal-desc">${esc(names)}</span></span>
+                <span class="home-meal-right"><span class="home-meal-kcal num">${fmt(mt.kcal)} kcal</span>${chevDown}</span>
+              </button>
+              ${open ? `
+                <div class="detail-drawer">
+                  <div class="macro-pills num">
+                    <div class="macro-pill"><span>단백질</span><b>${r1(mt.p)}g</b></div>
+                    <div class="macro-pill"><span>탄수화물</span><b>${r1(mt.c)}g</b></div>
+                    <div class="macro-pill"><span>지방</span><b>${r1(mt.f)}g</b></div>
+                  </div>
+                  <div class="detail-subitems">
+                    ${its.map((it) => `<div class="detail-subrow"><span>${esc(it.name)} <small style="color:var(--faint)">${esc(it.label || "")}</small></span><b class="num">${fmt(it.kcal)} kcal</b></div>`).join("")}
+                  </div>
+                </div>
+              ` : ""}
+            </div>
+          `;
         }).join("")}</div>`
-        : `<div class="empty">아직 오늘 기록한 식단이 없어요</div>`;
+        : `<div class="empty">아직 기록한 식단이 없어요</div>`;
     }
 
     // Meal chips & food chips
     const foods = getFoods();
     $("mealChips").innerHTML = MEALS.map(([k, n]) => `<button type="button" class="chip" data-meal="${k}" aria-pressed="${S.meal === k}">${n}</button>`).join("");
-    $("foodChips").innerHTML = foods.map((f) => `<button type="button" class="chip food" data-food="${esc(f.id)}" aria-pressed="${S.sel === f.id}">${esc(f.name)}<small>${esc(f.unit)}, ${fmt(f.kcal)} kcal</small></button>`).join("");
+    $("foodChips").innerHTML = foods.map((f) => `<button type="button" class="chip food" data-food="${esc(f.id)}" aria-pressed="${S.sel === f.id}">${esc(f.name)}<small>${fmt(f.kcal)} kcal</small></button>`).join("");
 
     const sel = foods.find((f) => f.id === S.sel);
     $("adder").hidden = !sel;
@@ -718,17 +741,39 @@
       if (document.activeElement !== $("qty")) $("qty").value = q;
     }
 
-    // Meals diary
+    // Meals diary (clean rows, tap to reveal macros & edit)
     $("countLine").textContent = `${fmt(t.kcal)} kcal`;
     $("meals").innerHTML = d.items.length
       ? MEALS.filter(([k]) => d.items.some((i) => i.meal === k)).map(([k, n]) => {
         const its = d.items.filter((i) => i.meal === k);
         const mt = sum(its);
-        return `<div class="meal"><h3>${n}<span class="num">${fmt(mt.kcal)} kcal</span></h3>${its.map((i) =>
-          S.editing === i.id
-            ? editRow(i)
-            : `<div class="item"><button type="button" class="nm" data-edit="${esc(i.id)}" aria-label="${esc(i.name)} 수정">${esc(i.name)}<small>${esc(i.label || "")} / 단 ${r1(i.p)} 탄 ${r1(i.c)} 지 ${r1(i.f)}</small></button><span class="k">${fmt(i.kcal)}</span><button type="button" class="x" data-del="${esc(i.id)}" aria-label="${esc(i.name)} 삭제">×</button></div>`
-        ).join("")}</div>`;
+        return `<div class="meal"><h3>${n}<span class="num">${fmt(mt.kcal)} kcal</span></h3>${its.map((i) => {
+          if (S.editing === i.id) return editRow(i);
+          const open = S.openDiaryItem === i.id;
+          return `
+            <div class="item-wrap${open ? " is-open" : ""}">
+              <div class="item">
+                <button type="button" class="item-main" data-toggleitem="${esc(i.id)}" aria-expanded="${open}">
+                  <span class="nm">${esc(i.name)}<small>${esc(i.label || "")}</small></span>
+                  <span class="k">${fmt(i.kcal)} ${chevDown}</span>
+                </button>
+                <button type="button" class="x" data-del="${esc(i.id)}" aria-label="${esc(i.name)} 삭제">×</button>
+              </div>
+              ${open ? `
+                <div class="detail-drawer">
+                  <div class="macro-pills num">
+                    <div class="macro-pill"><span>단백질</span><b>${r1(i.p)}g</b></div>
+                    <div class="macro-pill"><span>탄수화물</span><b>${r1(i.c)}g</b></div>
+                    <div class="macro-pill"><span>지방</span><b>${r1(i.f)}g</b></div>
+                  </div>
+                  <div class="detail-foot">
+                    <button type="button" class="detail-edit-btn" data-edit="${esc(i.id)}">수정하기</button>
+                  </div>
+                </div>
+              ` : ""}
+            </div>
+          `;
+        }).join("")}</div>`;
       }).join("")
       : `<div class="empty">아직 기록이 없어요</div>`;
 
@@ -858,7 +903,7 @@
       `;
     }
 
-    // Member progress cards (sorted by progress_pct desc)
+    // Member progress cards (clean, airy)
     const sorted = [...members].sort((a, b) => (Number(b.progress_pct) || 0) - (Number(a.progress_pct) || 0));
     $("clubMembers").innerHTML = sorted.map((m) => {
       const pct = Math.max(0, Math.min(100, Number(m.progress_pct) || 0));
@@ -866,9 +911,9 @@
       const streak = calcStreak(m.logs, todayStr);
       const initial = Array.from(String(m.name || "?"))[0];
       const weightText = (m.is_me || m.show_weight) && m.est_current_weight != null
-        ? `${m.est_current_weight}kg → ${m.goal_weight}kg${m.is_me && !m.show_weight ? " (비공개)" : ""}`
-        : "체중 비공개";
-      const tag = m.is_me ? `<span class="badge accent">나</span>` : "";
+        ? `${m.est_current_weight} → ${m.goal_weight}kg`
+        : "비공개";
+      const tag = m.is_me && m.name !== "나" ? `<span class="badge accent">나</span>` : "";
       const streakBadge = streak > 0 ? `<span class="badge good">${flameSvg}${streak}일</span>` : "";
       const lostStr = `${lost > 0 ? "−" : lost < 0 ? "+" : ""}${Math.abs(lost).toFixed(2)}kg`;
       return `
@@ -882,14 +927,14 @@
           </div>
           <div class="pbar"><i style="width:${pct}%"></i></div>
           <div class="mcard-meta num">
-            <span>누적 감량 ${lostStr}</span>
+            <span>${lostStr}</span>
             <span>${esc(weightText)}</span>
           </div>
         </button>
       `;
     }).join("") || `<div class="empty">아직 참여 멤버가 없어요</div>`;
 
-    // Weekly Leaderboard
+    // Weekly Leaderboard (minimalist)
     const weekStats = members.map((m) => ({
       member: m,
       ...calcWeeklyStats(m, todayStr),
@@ -899,14 +944,14 @@
     $("clubLeaderboard").innerHTML = `
       <div class="card-head">
         <h3>주간 리더보드</h3>
-        <span class="head-sub">이번 주 (월~일)</span>
+        <span class="head-sub">이번 주</span>
       </div>
       ${weekStats.map((w, idx) => `
         <div class="lb-row">
           <div class="lb-rank${idx === 0 ? " top1" : ""}">${idx + 1}</div>
           <div>
-            <div><strong>${esc(w.member.name)}</strong>${w.streak > 0 ? ` <span class="lb-sub">${w.streak}일 연속</span>` : ""}</div>
-            <div class="lb-sub num">목표 준수 ${w.compliantDays}일, 기록 ${w.loggedDays}일</div>
+            <div><strong>${esc(w.member.name)}</strong></div>
+            <div class="lb-sub num">${w.streak > 0 ? `${w.streak}일 연속` : `기록 ${w.loggedDays}일`}</div>
           </div>
           <div class="lb-val num">${w.weekLostKg > 0 ? "−" : w.weekLostKg < 0 ? "+" : ""}${Math.abs(w.weekLostKg).toFixed(2)} kg</div>
         </div>
@@ -1406,14 +1451,22 @@
       S.sel = S.sel === d.food ? null : d.food;
       S.qty = 1;
       render();
+    } else if (d.homemeal) {
+      S.openHomeMeal = S.openHomeMeal === d.homemeal ? null : d.homemeal;
+      render();
+    } else if (d.toggleitem) {
+      S.openDiaryItem = S.openDiaryItem === d.toggleitem ? null : d.toggleitem;
+      render();
     } else if (d.del) {
       const day = getCurrentDay();
       day.items = day.items.filter((i) => i.id !== d.del);
       if (S.editing === d.del) S.editing = null;
+      if (S.openDiaryItem === d.del) S.openDiaryItem = null;
       S.logsMap.set(S.date, day);
       saveCurrentDay();
       render();
     } else if (d.edit) {
+      S.openDiaryItem = null;
       S.editing = d.edit;
       render();
       $("e_kcal")?.focus();

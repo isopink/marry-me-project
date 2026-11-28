@@ -9,8 +9,11 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Marry Me">
   <meta name="theme-color" content="#F5F5F6">
-  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-  <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+  <link rel="preconnect" href="https://hangeul.pstatic.net" crossorigin>
+  <link href="https://hangeul.pstatic.net/hangeul_static/css/nanum-square-round.css" rel="stylesheet">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Quicksand:wght@500;600;700&display=swap" rel="stylesheet">
   <link rel="manifest" href="./manifest.json">
   <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
@@ -123,19 +126,18 @@
         <section class="card hero-card anim-in" aria-label="오늘 영양">
           <div class="hero-top">
             <div>
-              <span class="hero-eyebrow">오늘의 섭취량</span>
               <div class="kcal-big num" id="kcal">0<small> / 0 kcal</small></div>
-              <div class="kcal-status" id="kcalRemain">목표까지 0 kcal 남았어요</div>
+              <div class="kcal-status" id="kcalRemain">0 kcal 남음</div>
             </div>
             <div class="loss-pill">
-              <span>누적 감량</span>
+              <span>감량</span>
               <b class="num" id="lostTotal">0.00<small>kg</small></b>
             </div>
           </div>
 
           <div class="kcal-track" aria-hidden="true"><i id="kcalBar" style="width:0%"></i></div>
 
-          <div class="dtq" id="dtq" hidden>오늘 운동하셨나요? 먼저 선택해 주세요</div>
+          <div class="dtq" id="dtq" hidden>오늘 운동하셨나요?</div>
           <div class="daytype" id="daytype" role="group" aria-label="오늘 일정">
             <button type="button" data-dt="train">운동한 날</button>
             <button type="button" data-dt="rest">쉬는 날</button>
@@ -148,26 +150,25 @@
         <section class="card summary-card anim-in">
           <div class="card-head">
             <h3>오늘 먹은 식단</h3>
-            <button type="button" class="link-btn" data-tab="diet">식단 기록 →</button>
           </div>
           <div id="homeMealSummary"></div>
-          <button type="button" class="primary full" data-tab="diet" style="margin-top:4px">식단 기록하기</button>
+          <button type="button" class="primary full" data-tab="diet" style="margin-top:6px">식단 기록하기</button>
         </section>
 
         <!-- Weight & Memo Card -->
         <section class="card checkin-card anim-in">
           <div class="card-head">
-            <h3>오늘의 체크인</h3>
+            <h3>오늘 체크인</h3>
           </div>
           <div class="wrow">
-            <label for="weightIn">오늘 체중</label>
+            <label for="weightIn">체중</label>
             <span class="wi">
               <input id="weightIn" inputmode="decimal" placeholder="0.0" aria-label="오늘 체중(kg)">
               <span class="unit">kg</span>
             </span>
           </div>
           <div class="memorow">
-            <input id="memoIn" maxlength="120" placeholder="오늘의 한 줄 메모를 남겨 보세요" aria-label="오늘 메모">
+            <input id="memoIn" maxlength="120" placeholder="오늘 한 줄 메모" aria-label="오늘 메모">
           </div>
         </section>
       </div>
@@ -193,11 +194,10 @@
         <!-- AI Natural-Language / Voice Meal Input Card -->
         <section class="card ai-card" aria-label="말로 식단 기록">
           <div class="card-head">
-            <h3>말로 식단 기록</h3>
-            <span class="head-sub">AI 자동 분석</span>
+            <h3>말로 기록</h3>
           </div>
           <div class="ai-input-wrap">
-            <textarea id="aiMealInput" rows="2" maxlength="300" placeholder="예: 점심에 닭가슴살 2팩이랑 햇반 하나, 아메리카노 먹었어"></textarea>
+            <textarea id="aiMealInput" rows="2" maxlength="300" placeholder="예: 점심에 닭가슴살 2팩, 햇반 하나"></textarea>
             <div class="ai-actions">
               <button type="button" class="voice-btn" id="voiceBtn" aria-label="음성 녹음" aria-pressed="false">
                 <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -217,7 +217,7 @@
         <!-- Quick Food Picker Card -->
         <section class="card sec-card" id="logSec">
           <div class="card-head">
-            <h3>식단 추가</h3>
+            <h3>빠른 추가</h3>
             <span class="head-sub num" id="countLine"></span>
           </div>
 
@@ -241,7 +241,7 @@
           <div class="reco" id="reco">
             <button type="button" class="tinted full recobtn" id="recoBtn">
               <svg class="ic ic-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
-              <span>남은 칼로리에 맞는 식단 추천받기</span>
+              <span>남은 칼로리 추천</span>
             </button>
             <div class="recolist" id="recoList"></div>
           </div>
@@ -250,12 +250,12 @@
         <!-- Direct Custom Input Accordion -->
         <details id="quickAdd" class="card accordion-card">
           <summary>
-            <span>직접 입력하기</span>
+            <span>직접 입력</span>
             <svg class="ic chev-acc" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
           </summary>
           <div class="accordion-body">
             <form class="form" id="customForm">
-              <label class="wide">음식 이름<input id="cName" required placeholder="예: 편의점 닭가슴살 샐러드"></label>
+              <label class="wide">음식 이름<input id="cName" required placeholder="예: 편의점 샐러드"></label>
               <label>칼로리<input id="cKcal" inputmode="decimal" required placeholder="kcal"></label>
               <label>단백질 g<input id="cP" inputmode="decimal" placeholder="0"></label>
               <label>탄수 g<input id="cC" inputmode="decimal" placeholder="0"></label>
@@ -271,7 +271,6 @@
         <section class="card diary-card">
           <div class="card-head">
             <h3>기록된 식단</h3>
-            <span class="head-sub">항목을 눌러 수정</span>
           </div>
           <div id="meals"></div>
         </section>
@@ -305,7 +304,6 @@
           <div class="card members-wrap">
             <div class="card-head">
               <h3>멤버 진행률</h3>
-              <span class="head-sub">눌러서 식단 보기</span>
             </div>
             <div id="clubMembers" class="club-grid"></div>
           </div>

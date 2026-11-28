@@ -29,8 +29,8 @@
   --r-pill: 999px;
 
   --shadow-nav: 0 -4px 20px rgba(17, 17, 17, 0.05);
-  --shadow-card: 0 2px 10px rgba(17, 17, 17, 0.03);
-  --f-sans: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif;
+  --shadow-card: 0 2px 12px rgba(17, 17, 17, 0.03);
+  --f-sans: "Quicksand", "NanumSquareRound", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif;
   color-scheme: light;
 }
 
@@ -128,8 +128,8 @@ button {
 /* ---------- Cards & Common Typography ---------- */
 .card {
   background: var(--surface);
-  border-radius: var(--r-card);
-  padding: 20px;
+  border-radius: 26px;
+  padding: 24px 22px;
   box-shadow: var(--shadow-card);
 }
 
@@ -138,7 +138,7 @@ button {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-bottom: 14px;
+  margin-bottom: 16px;
 }
 
 .card-head h3 {
@@ -390,17 +390,17 @@ button.brand:active {
 
 .main-content {
   flex: 1;
-  padding: 4px 16px calc(92px + env(safe-area-inset-bottom, 0px));
+  padding: 6px 16px calc(96px + env(safe-area-inset-bottom, 0px));
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 18px;
 }
 
 .tab-panel,
 .tab-stack {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 18px;
 }
 
 /* ---------- Bottom Tab Bar ---------- */
@@ -645,23 +645,33 @@ button.brand:active {
   background: var(--red);
 }
 
-/* Home Meal Summary */
+/* Home Meal Summary & Expandable Nutrition Detail */
 .home-meal-rows {
   display: flex;
   flex-direction: column;
   margin-bottom: 14px;
 }
+.home-meal-block {
+  border-top: 1px solid var(--divider);
+}
+.home-meal-block:first-child {
+  border-top: 0;
+}
 .home-meal-row {
+  width: 100%;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 10px 0;
-  border-top: 1px solid var(--divider);
-  font-size: 14px;
+  padding: 13px 2px;
+  font-size: 15px;
+  text-align: left;
+  transition: opacity 0.15s;
 }
-.home-meal-row:first-child {
-  border-top: 0;
-  padding-top: 2px;
+.home-meal-row:active {
+  opacity: 0.65;
+}
+.home-meal-block:first-child .home-meal-row {
+  padding-top: 4px;
 }
 .home-meal-left {
   display: flex;
@@ -674,8 +684,8 @@ button.brand:active {
   font-weight: 700;
   color: var(--ink);
   background: var(--fill);
-  padding: 4px 9px;
-  border-radius: 8px;
+  padding: 5px 10px;
+  border-radius: 10px;
   flex: none;
 }
 .home-meal-desc {
@@ -684,11 +694,95 @@ button.brand:active {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.home-meal-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  margin-left: 8px;
+}
 .home-meal-kcal {
   font-weight: 700;
   color: var(--ink);
-  flex: none;
-  margin-left: 8px;
+}
+.chev-row {
+  width: 15px;
+  height: 15px;
+  color: var(--faint);
+  transition: transform 0.2s ease;
+}
+.is-open .chev-row {
+  transform: rotate(180deg);
+  color: var(--ink);
+}
+
+.detail-drawer {
+  margin: 2px 0 12px;
+  padding: 14px;
+  border-radius: 18px;
+  background: var(--surface-2);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  animation: fadeUp 0.18s ease both;
+}
+.macro-pills {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.macro-pill {
+  background: var(--surface);
+  border-radius: 14px;
+  padding: 10px 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+.macro-pill span {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.macro-pill b {
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--ink);
+}
+.detail-subitems {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--divider);
+}
+.detail-subrow {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 13px;
+  color: var(--sub);
+}
+.detail-subrow b {
+  color: var(--ink);
+  font-weight: 700;
+}
+.detail-foot {
+  display: flex;
+  justify-content: flex-end;
+}
+.detail-edit-btn {
+  padding: 8px 14px;
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 700;
+  box-shadow: 0 1px 4px rgba(17, 17, 17, 0.06);
+}
+.detail-edit-btn:active {
+  transform: scale(0.96);
 }
 
 /* Weight & Memo Check-in */
@@ -1220,25 +1314,38 @@ button.brand:active {
   color: var(--muted);
   font-weight: 600;
 }
+.item-wrap {
+  border-top: 1px solid var(--divider);
+}
+.item-wrap:first-of-type {
+  border-top: 0;
+}
 .item {
   display: grid;
-  grid-template-columns: 1fr auto 36px;
-  gap: 8px;
+  grid-template-columns: 1fr 34px;
+  gap: 6px;
   align-items: center;
-  padding: 8px 0;
-}
-.item + .item {
-  border-top: 1px solid var(--divider);
+  padding: 10px 0;
 }
 .item.readonly {
   grid-template-columns: 1fr auto;
 }
-.item .nm {
+.item-main {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
   min-width: 0;
   text-align: left;
   padding: 2px 0;
+}
+.item-main:active {
+  opacity: 0.65;
+}
+.item .nm {
+  min-width: 0;
   font-size: 15px;
-  font-weight: 600;
+  font-weight: 700;
   color: var(--ink);
 }
 .item .nm small {
@@ -1254,6 +1361,9 @@ button.brand:active {
   font-weight: 700;
   color: var(--ink);
   font-variant-numeric: tabular-nums;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
 }
 .x {
   width: 36px;
@@ -1369,17 +1479,17 @@ button.brand:active {
 .club-grid {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
 }
 .mcard {
   width: 100%;
   text-align: left;
   background: var(--surface-2);
-  border-radius: 18px;
-  padding: 15px 16px;
+  border-radius: 20px;
+  padding: 18px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
   transition: transform 0.12s ease, background 0.15s ease;
 }
 .mcard.clickable:active {
@@ -1484,11 +1594,11 @@ button.brand:active {
 .lb-row {
   display: grid;
   grid-template-columns: 28px 1fr auto;
-  gap: 10px;
+  gap: 12px;
   align-items: center;
-  padding: 11px 0;
+  padding: 14px 0;
   border-top: 1px solid var(--divider);
-  font-size: 14px;
+  font-size: 15px;
 }
 .lb-row:first-of-type {
   border-top: 0;
