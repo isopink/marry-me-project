@@ -38,40 +38,81 @@
       <div id="authBanner" class="banner" hidden></div>
 
       <div class="card auth-card">
-        <div class="seg three" id="authTabs" role="tablist" aria-label="시작 방법">
+        <div class="seg" id="authTabs" role="tablist" aria-label="시작 방법">
           <button type="button" data-authtab="login" aria-pressed="true">로그인</button>
-          <button type="button" data-authtab="create" aria-pressed="false">새로 시작</button>
-          <button type="button" data-authtab="join" aria-pressed="false">참여하기</button>
+          <button type="button" data-authtab="signup" aria-pressed="false">처음 시작</button>
         </div>
 
         <!-- Login Form -->
         <form id="loginForm" class="form">
-          <label class="wide">방 번호<input id="l_code" required autocomplete="off" autocapitalize="characters" placeholder="예: MM4829"></label>
           <label class="half">닉네임<input id="l_name" required maxlength="20" placeholder="가입한 닉네임"></label>
           <label class="half">비밀번호<input id="l_pin" type="password" inputmode="numeric" pattern="[0-9]{4,6}" minlength="4" maxlength="6" required placeholder="숫자 4~6자리"></label>
+          <label class="wide">참여 코드<input id="l_code" required autocomplete="off" autocapitalize="characters" placeholder="예: MM4829"></label>
           <div class="actions"><button type="submit" class="primary full" id="loginSubmit">로그인</button></div>
         </form>
 
-        <!-- Signup (Create / Join) Form -->
-        <form id="signupForm" class="form" hidden>
-          <label class="wide" id="s_club_name_wrap">모임 이름<input id="s_club_name" maxlength="30" placeholder="예: 여름까지 -5kg (비워도 돼요)"></label>
-          <label class="wide" id="s_code_wrap" hidden>방 번호<input id="s_code" autocomplete="off" autocapitalize="characters" placeholder="친구에게 받은 방 번호"></label>
-          <label class="half">닉네임<input id="s_name" required maxlength="20" placeholder="사용할 닉네임"></label>
-          <label class="half">비밀번호<input id="s_pin" type="password" inputmode="numeric" pattern="[0-9]{4,6}" minlength="4" maxlength="6" required placeholder="숫자 4~6자리"></label>
-          <label class="half">성별
-            <select id="s_sex">
-              <option value="male">남성</option>
-              <option value="female">여성</option>
-            </select>
-          </label>
-          <label class="half">키 (cm)<input id="s_height" inputmode="decimal" required placeholder="예: 174"></label>
-          <label class="half">현재 체중 (kg)<input id="s_weight" inputmode="decimal" required placeholder="예: 95"></label>
-          <label class="half">목표 체중 (kg)<input id="s_goal_weight" inputmode="decimal" required placeholder="예: 80"></label>
-          <label class="wide">목표 기한<input id="s_goal_date" type="date" required></label>
-          <label class="check wide"><input type="checkbox" id="s_show_weight"> 내 체중 숫자 공개하기</label>
-          <div id="signupPreview" class="wide plan-preview" hidden></div>
-          <div id="signupWarn" class="wide warn-box" hidden></div>
-          <div class="actions"><button type="submit" class="primary full" id="signupSubmit">시작하기</button></div>
+        <!-- 3-Step Friendly Onboarding Form -->
+        <form id="signupForm" class="form" novalidate hidden>
+          <!-- Step 1: Nickname & Password -->
+          <div class="wide step-pane" id="signupStep1">
+            <div class="step-head">
+              <span class="step-badge num">1 / 3</span>
+              <h4>닉네임과 비밀번호를 정해 주세요</h4>
+            </div>
+            <div class="form">
+              <label class="wide">닉네임<input id="s_name" maxlength="20" placeholder="사용할 닉네임"></label>
+              <label class="wide">비밀번호<input id="s_pin" type="password" inputmode="numeric" pattern="[0-9]{4,6}" minlength="4" maxlength="6" placeholder="숫자 4~6자리"></label>
+              <div class="actions"><button type="button" class="primary full" id="step1Next">다음</button></div>
+            </div>
+          </div>
+
+          <!-- Step 2: Solo or Join Club -->
+          <div class="wide step-pane" id="signupStep2" hidden>
+            <div class="step-head">
+              <button type="button" class="step-back" id="step2Back">← 이전</button>
+              <span class="step-badge num">2 / 3</span>
+            </div>
+            <h4 class="step-q">같이 하는 클럽이 있나요?</h4>
+            <div class="choice-stack" role="radiogroup" aria-label="클럽 여부">
+              <button type="button" class="choice-card" data-clubmode="solo" aria-pressed="true">
+                <strong>없어요, 혼자 할래요</strong>
+                <span>개인 기록으로 바로 시작해요</span>
+              </button>
+              <button type="button" class="choice-card" data-clubmode="join" aria-pressed="false">
+                <strong>있어요, 참여 코드 입력</strong>
+                <span>친구에게 받은 코드로 함께해요</span>
+              </button>
+            </div>
+            <div id="s_code_wrap" class="step-code-wrap" hidden>
+              <label class="wide">참여 코드<input id="s_code" autocomplete="off" autocapitalize="characters" placeholder="예: MM4829"></label>
+            </div>
+            <div class="actions"><button type="button" class="primary full" id="step2Next">다음</button></div>
+          </div>
+
+          <!-- Step 3: Body & Goal -->
+          <div class="wide step-pane" id="signupStep3" hidden>
+            <div class="step-head">
+              <button type="button" class="step-back" id="step3Back">← 이전</button>
+              <span class="step-badge num">3 / 3</span>
+            </div>
+            <h4 class="step-q">목표를 알려 주세요</h4>
+            <div class="form">
+              <label class="half">성별
+                <select id="s_sex">
+                  <option value="male">남성</option>
+                  <option value="female">여성</option>
+                </select>
+              </label>
+              <label class="half">키 (cm)<input id="s_height" inputmode="decimal" placeholder="예: 174"></label>
+              <label class="half">현재 체중 (kg)<input id="s_weight" inputmode="decimal" placeholder="예: 95"></label>
+              <label class="half">목표 체중 (kg)<input id="s_goal_weight" inputmode="decimal" placeholder="예: 80"></label>
+              <label class="wide">목표 기한<input id="s_goal_date" type="date"></label>
+              <label class="check wide" id="s_show_weight_wrap" hidden><input type="checkbox" id="s_show_weight"> 클럽에 내 체중 공개하기</label>
+              <div id="signupPreview" class="wide plan-preview" hidden></div>
+              <div id="signupWarn" class="wide warn-box" hidden></div>
+              <div class="actions"><button type="submit" class="primary full" id="signupSubmit">혼자 시작하기</button></div>
+            </div>
+          </div>
         </form>
       </div>
 
