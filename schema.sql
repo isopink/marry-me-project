@@ -532,7 +532,7 @@ BEGIN
     v_members_out := v_members_out || jsonb_build_array(
       jsonb_build_object(
         'id', m.id,
-        'name', m.name,
+        'name', COALESCE(NULLIF(trim(m.settings->>'nickname'), ''), m.name),
         'is_me', (m.id = v_me.id),
         'show_weight', m.show_weight,
         'start_date', m.start_date,
@@ -553,9 +553,9 @@ BEGIN
     jsonb_build_object(
       'id', c.id,
       'from_member', c.from_member,
-      'from_name', fm.name,
+      'from_name', COALESCE(NULLIF(trim(fm.settings->>'nickname'), ''), fm.name),
       'to_member', c.to_member,
-      'to_name', tm.name,
+      'to_name', CASE WHEN tm.id IS NOT NULL THEN COALESCE(NULLIF(trim(tm.settings->>'nickname'), ''), tm.name) ELSE NULL END,
       'text', c.text,
       'created_at', c.created_at
     ) ORDER BY c.created_at DESC
@@ -608,7 +608,7 @@ BEGIN
   END IF;
 
   IF p_to_member IS NOT NULL THEN
-    SELECT name INTO v_to_name FROM public.members WHERE id = p_to_member AND group_id = v_me.group_id;
+    SELECT COALESCE(NULLIF(trim(settings->>'nickname'), ''), name) INTO v_to_name FROM public.members WHERE id = p_to_member AND group_id = v_me.group_id;
     IF NOT FOUND THEN
       RAISE EXCEPTION '같은 그룹 멤버에게만 응원을 보낼 수 있어요.';
     END IF;
@@ -621,7 +621,7 @@ BEGIN
   RETURN jsonb_build_object(
     'id', v_row.id,
     'from_member', v_row.from_member,
-    'from_name', v_me.name,
+    'from_name', COALESCE(NULLIF(trim(v_me.settings->>'nickname'), ''), v_me.name),
     'to_member', v_row.to_member,
     'to_name', v_to_name,
     'text', v_row.text,

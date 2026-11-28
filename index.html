@@ -47,7 +47,7 @@
         <!-- Login Form -->
         <form id="loginForm" class="form">
           <label class="wide">초대 코드<input id="l_code" required autocomplete="off" autocapitalize="characters" placeholder="예: MM4829"></label>
-          <label class="half">이름<input id="l_name" required maxlength="20" placeholder="닉네임 또는 이름"></label>
+          <label class="half">닉네임<input id="l_name" required maxlength="20" placeholder="가입한 닉네임"></label>
           <label class="half">PIN (4~6자리)<input id="l_pin" type="password" inputmode="numeric" pattern="[0-9]{4,6}" minlength="4" maxlength="6" required placeholder="숫자 4~6자리"></label>
           <div class="actions"><button type="submit" class="primary full" id="loginSubmit">로그인</button></div>
         </form>
@@ -56,7 +56,7 @@
         <form id="signupForm" class="form" hidden>
           <label class="wide" id="s_club_name_wrap">클럽 이름<input id="s_club_name" maxlength="30" placeholder="예: Marry Me 팀 (비우면 자동 지정)"></label>
           <label class="wide" id="s_code_wrap" hidden>초대 코드<input id="s_code" autocomplete="off" autocapitalize="characters" placeholder="친구에게 받은 초대 코드"></label>
-          <label class="half">이름<input id="s_name" required maxlength="20" placeholder="닉네임 또는 이름"></label>
+          <label class="half">닉네임<input id="s_name" required maxlength="20" placeholder="클럽에서 쓸 닉네임"></label>
           <label class="half">PIN (4~6자리)<input id="s_pin" type="password" inputmode="numeric" pattern="[0-9]{4,6}" minlength="4" maxlength="6" required placeholder="숫자 4~6자리"></label>
           <label class="half">성별
             <select id="s_sex">
@@ -446,7 +446,8 @@
         <button type="button" class="x" id="closeSettings" aria-label="설정 닫기">×</button>
       </div>
       <form class="form" id="targetForm">
-        <h4>신체 및 목표 프로필</h4>
+        <h4>프로필 및 목표</h4>
+        <label class="wide">활동 닉네임<input id="p_nickname" maxlength="20" placeholder="클럽에 표시할 닉네임 (실명 대신 표시돼요)"></label>
         <label class="half">성별
           <select id="p_sex">
             <option value="male">남성</option>

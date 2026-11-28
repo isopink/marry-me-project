@@ -36,6 +36,14 @@
   const num = (v) => { const n = parseFloat(String(v ?? "").replace(",", ".")); return Number.isFinite(n) ? n : 0; };
   const uid8 = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const mealName = (k) => (MEALS.find((m) => m[0] === k) || MEALS[3])[1];
+  const nickOf = (m) => {
+    if (!m) return "";
+    if (m.is_me && S.member) {
+      const own = String(S.member.settings?.nickname || "").trim();
+      if (own) return own;
+    }
+    return String(m.nickname || m.settings?.nickname || m.name || "").trim();
+  };
 
   function ymd(d) {
     return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
@@ -465,10 +473,11 @@
     }
     if (fn === "rpc_get_group_dashboard") {
       const wp = computeWeightProgress();
+      const myNick = String(DEMO_DB.member.settings?.nickname || DEMO_DB.member.name).trim();
       return {
         members: [
           {
-            id: "m-me", name: DEMO_DB.member.name, is_me: true, show_weight: DEMO_DB.member.show_weight,
+            id: "m-me", name: myNick, is_me: true, show_weight: DEMO_DB.member.show_weight,
             start_weight: DEMO_DB.member.start_weight, goal_weight: DEMO_DB.member.goal_weight,
             est_current_weight: wp.estCurW, est_lost_kg: r2(wp.estLostKg), progress_pct: r1(wp.pct),
             targets: getTargets(), tdee: getTdee(), logs: Array.from(S.logsMap.values()),
@@ -481,11 +490,16 @@
             tdee: { train: 2200, rest: 1750 }, logs: DEMO_DB.friendLogs,
           },
         ],
-        cheers: [...DEMO_DB.cheers],
+        cheers: DEMO_DB.cheers.map((c) => ({
+          ...c,
+          from_name: c.from_member === "m-me" ? myNick : c.from_name,
+          to_name: c.to_member === "m-me" ? myNick : c.to_name,
+        })),
       };
     }
     if (fn === "rpc_send_cheer") {
-      const c = { id: uid8(), from_member: "m-me", from_name: DEMO_DB.member.name, to_member: p.p_to_member, to_name: p.p_to_member ? "친구" : null, text: p.p_text, created_at: new Date().toISOString() };
+      const myNick = String(DEMO_DB.member.settings?.nickname || DEMO_DB.member.name).trim();
+      const c = { id: uid8(), from_member: "m-me", from_name: myNick, to_member: p.p_to_member, to_name: p.p_to_member ? "친구" : null, text: p.p_text, created_at: new Date().toISOString() };
       DEMO_DB.cheers.unshift(c);
       return c;
     }
@@ -627,7 +641,7 @@
     const T = getTargets()[d.day_type || "train"];
     const t = sum(d.items);
 
-    $("userBadge").textContent = S.member.name;
+    $("userBadge").textContent = nickOf(S.member);
     $("dateLabel").textContent = prettyDate(S.date);
 
     // Plan warning check
@@ -886,7 +900,7 @@
       $("clubWinner").innerHTML = `
         <div>
           <div class="wt">${trophySvg}<span>오늘의 1등</span></div>
-          <div class="wn">${esc(winner.member.name)}</div>
+          <div class="wn">${esc(nickOf(winner.member))}</div>
         </div>
         <div class="ws num">
           <div>${fmt(winner.kcal)} / ${fmt(winner.target.kcal)} kcal</div>
@@ -909,11 +923,12 @@
       const pct = Math.max(0, Math.min(100, Number(m.progress_pct) || 0));
       const lost = Number(m.est_lost_kg) || 0;
       const streak = calcStreak(m.logs, todayStr);
-      const initial = Array.from(String(m.name || "?"))[0];
+      const dispName = nickOf(m);
+      const initial = Array.from(dispName || "?")[0];
       const weightText = (m.is_me || m.show_weight) && m.est_current_weight != null
         ? `${m.est_current_weight} → ${m.goal_weight}kg`
         : "비공개";
-      const tag = m.is_me && m.name !== "나" ? `<span class="badge accent">나</span>` : "";
+      const tag = m.is_me && dispName !== "나" ? `<span class="badge accent">나</span>` : "";
       const streakBadge = streak > 0 ? `<span class="badge good">${flameSvg}${streak}일</span>` : "";
       const lostStr = `${lost > 0 ? "−" : lost < 0 ? "+" : ""}${Math.abs(lost).toFixed(2)}kg`;
       return `
@@ -921,7 +936,7 @@
           <div class="mcard-head">
             <span class="mcard-user">
               <span class="avatar${m.is_me ? " is-me" : ""}">${esc(initial)}</span>
-              <span class="mcard-name">${esc(m.name)} ${tag}</span>
+              <span class="mcard-name">${esc(dispName)} ${tag}</span>
             </span>
             <span class="mcard-right">${streakBadge}<strong class="mcard-pct num">${pct}%</strong></span>
           </div>
@@ -950,7 +965,7 @@
         <div class="lb-row">
           <div class="lb-rank${idx === 0 ? " top1" : ""}">${idx + 1}</div>
           <div>
-            <div><strong>${esc(w.member.name)}</strong></div>
+            <div><strong>${esc(nickOf(w.member))}</strong></div>
             <div class="lb-sub num">${w.streak > 0 ? `${w.streak}일 연속` : `기록 ${w.loggedDays}일`}</div>
           </div>
           <div class="lb-val num">${w.weekLostKg > 0 ? "−" : w.weekLostKg < 0 ? "+" : ""}${Math.abs(w.weekLostKg).toFixed(2)} kg</div>
@@ -961,7 +976,7 @@
     // Cheer target dropdown
     const prevVal = $("cheerTo").value;
     const others = members.filter((m) => !m.is_me);
-    $("cheerTo").innerHTML = `<option value="">클럽 전체</option>` + others.map((m) => `<option value="${esc(m.id)}">${esc(m.name)}에게</option>`).join("");
+    $("cheerTo").innerHTML = `<option value="">클럽 전체</option>` + others.map((m) => `<option value="${esc(m.id)}">${esc(nickOf(m))}에게</option>`).join("");
     if ([...$("cheerTo").options].some((o) => o.value === prevVal)) $("cheerTo").value = prevVal;
 
     // Cheers feed
@@ -1076,6 +1091,7 @@
   function renderSettingsForm() {
     if (!S.member) return;
     if (document.activeElement?.form !== $("targetForm")) {
+      if ($("p_nickname")) $("p_nickname").value = S.member.settings?.nickname || "";
       $("p_sex").value = S.member.sex || "male";
       $("p_height").value = S.member.height_cm ?? "";
       $("w_start").value = S.member.start_weight ?? "";
@@ -1104,7 +1120,11 @@
       </div>
     `).join("") || `<div class="empty">저장된 음식이 없어요</div>`;
 
-    $("accountInfo").textContent = `${S.member.name} / ${S.group?.name || "클럽"} (${S.group?.code || "—"})`;
+    const disp = nickOf(S.member);
+    const loginSuffix = S.member.settings?.nickname && S.member.settings.nickname !== S.member.name
+      ? ` (로그인 ID: ${S.member.name})`
+      : "";
+    $("accountInfo").textContent = `${disp}${loginSuffix} / ${S.group?.name || "클럽"} (${S.group?.code || "—"})`;
   }
 
   function openSettings() {
@@ -1124,7 +1144,7 @@
   function openMemberSheet(memberId) {
     const m = (S.club.members || []).find((x) => x.id === memberId);
     if (!m) return;
-    $("memberSheetTitle").textContent = `${m.name}님의 기록${m.is_me ? " (나)" : " (읽기 전용)"}`;
+    $("memberSheetTitle").textContent = `${nickOf(m)}님의 기록${m.is_me ? " (나)" : ""}`;
 
     const todayStr = ymd(new Date());
     const todayLog = (m.logs || []).find((l) => l.date === todayStr);
@@ -1328,7 +1348,7 @@
     const name = $("l_name").value.trim();
     const pin = $("l_pin").value.trim();
     if (!code || !name || !/^\d{4,6}$/.test(pin)) {
-      toast("초대 코드, 이름, PIN(숫자 4~6자리)을 확인해 주세요");
+      toast("초대 코드, 닉네임, PIN(숫자 4~6자리)을 확인해 주세요");
       return;
     }
     const btn = $("loginSubmit");
@@ -1338,7 +1358,7 @@
       const res = await callRpc("rpc_login", { p_code: code, p_name: name, p_pin_hash: pinHash });
       saveSession(res.token);
       await loadMe(res.token);
-      toast(`${name}님, 환영해요!`);
+      toast(`${nickOf(S.member)}님, 환영해요!`);
     } catch (err) {
       if (err.message === "SCHEMA_MISSING") {
         showAuth("Supabase에 schema.sql을 먼저 실행해 주세요.");
@@ -1365,7 +1385,7 @@
     const showWeight = $("s_show_weight").checked;
 
     if (!code || !name || !/^\d{4,6}$/.test(pin)) {
-      toast("이름과 PIN(숫자 4~6자리)을 입력해 주세요");
+      toast("닉네임과 PIN(숫자 4~6자리)을 입력해 주세요");
       return;
     }
     if (heightCm < 100 || heightCm > 250 || startWeight < 30 || startWeight > 300 || goalWeight < 30 || goalWeight > 300) {
@@ -2049,8 +2069,10 @@
       c: num($(`${dt}_c`).value),
       f: num($(`${dt}_f`).value),
     });
+    const nextNickname = $("p_nickname") ? $("p_nickname").value.trim().slice(0, 20) : "";
     const nextSettings = {
       ...(S.member.settings || {}),
+      nickname: nextNickname || null,
       foods: getFoods(),
       targets: { train: g("train"), rest: g("rest") },
       tdee: {
