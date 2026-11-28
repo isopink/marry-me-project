@@ -45,9 +45,9 @@
 
         <!-- Login Form -->
         <form id="loginForm" class="form">
-          <label class="half">닉네임<input id="l_name" required maxlength="20" placeholder="가입한 닉네임"></label>
-          <label class="half">비밀번호<input id="l_pin" type="password" inputmode="numeric" pattern="[0-9]{4,6}" minlength="4" maxlength="6" required placeholder="숫자 4~6자리"></label>
-          <label class="wide">참여 코드<input id="l_code" required autocomplete="off" autocapitalize="characters" placeholder="예: MM4829"></label>
+          <label class="half">닉네임<input id="l_name" required maxlength="20"></label>
+          <label class="half">비밀번호<input id="l_pin" type="password" inputmode="numeric" pattern="[0-9]{4,6}" minlength="4" maxlength="6" required></label>
+          <label class="wide">참여 코드<input id="l_code" required autocomplete="off" autocapitalize="characters"></label>
           <div class="wide reveal-wrap" id="loginActionWrap">
             <div class="reveal-inner">
               <div class="actions"><button type="submit" class="primary full" id="loginSubmit">로그인</button></div>
@@ -64,8 +64,8 @@
               <h4>닉네임과 비밀번호를 정해 주세요</h4>
             </div>
             <div class="form">
-              <label class="wide">닉네임<input id="s_name" maxlength="20" placeholder="사용할 닉네임"></label>
-              <label class="wide">비밀번호<input id="s_pin" type="password" inputmode="numeric" pattern="[0-9]{4,6}" minlength="4" maxlength="6" placeholder="숫자 4~6자리"></label>
+              <label class="wide">닉네임<input id="s_name" maxlength="20"></label>
+              <label class="wide">비밀번호<input id="s_pin" type="password" inputmode="numeric" pattern="[0-9]{4,6}" minlength="4" maxlength="6"></label>
               <div class="wide reveal-wrap" id="step1NextWrap">
                 <div class="reveal-inner">
                   <div class="actions"><button type="button" class="primary full" id="step1Next">다음</button></div>
@@ -94,7 +94,7 @@
             <div class="reveal-wrap" id="s_code_wrap">
               <div class="reveal-inner">
                 <div class="step-code-wrap">
-                  <label class="wide">참여 코드<input id="s_code" autocomplete="off" autocapitalize="characters" placeholder="예: MM4829"></label>
+                  <label class="wide">참여 코드<input id="s_code" autocomplete="off" autocapitalize="characters"></label>
                 </div>
               </div>
             </div>
@@ -119,9 +119,9 @@
                   <option value="female">여성</option>
                 </select>
               </label>
-              <label class="half">키 (cm)<input id="s_height" inputmode="decimal" placeholder="예: 174"></label>
-              <label class="half">현재 체중 (kg)<input id="s_weight" inputmode="decimal" placeholder="예: 95"></label>
-              <label class="half">목표 체중 (kg)<input id="s_goal_weight" inputmode="decimal" placeholder="예: 80"></label>
+              <label class="half">키 (cm)<input id="s_height" inputmode="decimal"></label>
+              <label class="half">현재 체중 (kg)<input id="s_weight" inputmode="decimal"></label>
+              <label class="half">목표 체중 (kg)<input id="s_goal_weight" inputmode="decimal"></label>
               <label class="wide">목표 기한<input id="s_goal_date" type="date"></label>
               <label class="check wide" id="s_show_weight_wrap" hidden><input type="checkbox" id="s_show_weight"> 클럽에 내 체중 공개하기</label>
               <div id="signupPreview" class="wide plan-preview" hidden></div>
@@ -224,12 +224,13 @@
           <div class="wrow">
             <label for="weightIn">체중</label>
             <span class="wi">
-              <input id="weightIn" inputmode="decimal" placeholder="0.0" aria-label="오늘 체중(kg)">
+              <input id="weightIn" inputmode="decimal" aria-label="오늘 체중(kg)">
               <span class="unit">kg</span>
             </span>
           </div>
           <div class="memorow">
-            <input id="memoIn" maxlength="120" placeholder="오늘 한 줄 메모" aria-label="오늘 메모">
+            <label for="memoIn" style="display:block;font-size:13px;font-weight:600;color:var(--muted);margin-bottom:6px">메모</label>
+            <input id="memoIn" maxlength="120" aria-label="오늘 메모">
           </div>
         </section>
       </div>
@@ -253,12 +254,12 @@
         </div>
 
         <!-- AI Natural-Language / Voice Meal Input Card -->
-        <section class="card ai-card" aria-label="말로 식단 기록">
+        <section class="card ai-card" aria-label="기록">
           <div class="card-head">
-            <h3>말로 기록</h3>
+            <h3>기록</h3>
           </div>
           <div class="ai-input-wrap">
-            <textarea id="aiMealInput" rows="2" maxlength="300" placeholder="예: 점심에 닭가슴살 2팩, 햇반 하나"></textarea>
+            <textarea id="aiMealInput" rows="2" maxlength="300" aria-label="식단 입력"></textarea>
             <div class="ai-actions" id="aiActions">
               <button type="button" class="voice-btn" id="voiceBtn" aria-label="음성 녹음" aria-pressed="false">
                 <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -316,12 +317,12 @@
           </summary>
           <div class="accordion-body">
             <form class="form" id="customForm">
-              <label class="wide">음식 이름<input id="cName" required placeholder="예: 편의점 샐러드"></label>
-              <label>칼로리<input id="cKcal" inputmode="decimal" required placeholder="kcal"></label>
-              <label>단백질 g<input id="cP" inputmode="decimal" placeholder="0"></label>
-              <label>탄수 g<input id="cC" inputmode="decimal" placeholder="0"></label>
-              <label>지방 g<input id="cF" inputmode="decimal" placeholder="0"></label>
-              <label class="half">분량<input id="cUnit" placeholder="예: 1팩, 100g" value="1인분"></label>
+              <label class="wide">음식 이름<input id="cName" required></label>
+              <label>칼로리<input id="cKcal" inputmode="decimal" required></label>
+              <label>단백질 g<input id="cP" inputmode="decimal"></label>
+              <label>탄수 g<input id="cC" inputmode="decimal"></label>
+              <label>지방 g<input id="cF" inputmode="decimal"></label>
+              <label class="half">분량<input id="cUnit" value="1인분"></label>
               <label class="check half"><input type="checkbox" id="cSave"> 내 음식에 저장</label>
               <div class="actions"><button class="primary full" type="submit">기록하기</button></div>
             </form>
@@ -376,7 +377,7 @@
               <h3>응원 남기기</h3>
             </div>
             <form id="cheerForm" class="cheer-form">
-              <input id="cheerText" maxlength="140" required placeholder="짧은 응원 메시지를 남겨 보세요">
+              <input id="cheerText" maxlength="140" required aria-label="응원 메시지">
               <div class="reveal-wrap" id="cheerControls">
                 <div class="reveal-inner">
                   <div class="cheer-input-row" style="padding-top:8px">
@@ -512,7 +513,7 @@
       </div>
       <form class="form" id="targetForm">
         <h4>프로필 및 목표</h4>
-        <label class="wide">활동 닉네임<input id="p_nickname" maxlength="20" placeholder="클럽에 표시할 닉네임"></label>
+        <label class="wide">활동 닉네임<input id="p_nickname" maxlength="20"></label>
         <label class="half">성별
           <select id="p_sex">
             <option value="male">남성</option>
