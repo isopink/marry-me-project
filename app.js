@@ -1921,6 +1921,8 @@
     });
   }
 
+  let aiAbortCtrl = null;
+
   async function callParseMealEdge({ text = "", audioBase64 = "", mimeType = "" }) {
     if (isDemo) {
       await new Promise((r) => setTimeout(r, 350));
@@ -1930,22 +1932,38 @@
       throw new Error("Supabase 설정을 먼저 확인해 주세요");
     }
     const url = `${CFG.SUPABASE_URL.replace(/\/$/, "")}/functions/v1/parse-meal`;
-    const res = await fetch(url, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        apikey: CFG.SUPABASE_ANON_KEY,
-        Authorization: `Bearer ${CFG.SUPABASE_ANON_KEY}`,
-      },
-      body: JSON.stringify({
-        token: S.token,
-        text,
-        audioBase64,
-        mimeType,
-        defaultMeal: S.meal,
-        foods: getFoods(),
-      }),
-    });
+    aiAbortCtrl = new AbortController();
+    const timer = setTimeout(() => aiAbortCtrl?.abort("timeout"), 20000);
+    let res;
+    try {
+      res = await fetch(url, {
+        method: "POST",
+        signal: aiAbortCtrl.signal,
+        headers: {
+          "Content-Type": "application/json",
+          apikey: CFG.SUPABASE_ANON_KEY,
+          Authorization: `Bearer ${CFG.SUPABASE_ANON_KEY}`,
+        },
+        body: JSON.stringify({
+          token: S.token,
+          text,
+          audioBase64,
+          mimeType,
+          defaultMeal: S.meal,
+          foods: getFoods(),
+        }),
+      });
+    } catch (err) {
+      if (err?.name === "AbortError") {
+        throw new Error(aiAbortCtrl?.signal?.reason === "user"
+          ? "분석을 취소했어요"
+          : "응답이 너무 오래 걸려요. 다시 한 번 눌러 주세요");
+      }
+      throw new Error("네트워크 연결을 확인해 주세요");
+    } finally {
+      clearTimeout(timer);
+      aiAbortCtrl = null;
+    }
 
     if (res.status === 404) {
       throw new Error("AI 분석 서버(parse-meal)가 아직 배포되지 않았어요. README 안내를 참고해 주세요");
@@ -2006,9 +2024,12 @@
     box.hidden = false;
     box.innerHTML = `
       <div class="ai-loading" role="status" aria-live="polite">
-        <div class="ai-loading-head">
-          <span class="ai-dots" aria-hidden="true"><i></i><i></i><i></i></span>
-          <span>영양성분을 계산하고 있어요</span>
+        <div class="ai-loading-head" style="justify-content:space-between">
+          <span style="display:inline-flex;align-items:center;gap:8px">
+            <span class="ai-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+            <span>영양성분을 계산하고 있어요</span>
+          </span>
+          <button type="button" class="link-btn" id="aiAbortBtn" style="font-size:12px;color:var(--muted)">취소</button>
         </div>
         <div class="skel-rows" aria-hidden="true">
           <div class="skel-row">
@@ -2196,6 +2217,10 @@
       }
     });
     $("aiPreview").addEventListener("click", (e) => {
+      if (e.target.closest("#aiAbortBtn")) {
+        if (aiAbortCtrl) aiAbortCtrl.abort("user");
+        return;
+      }
       if (e.target.closest("#aiCancelBtn")) {
         S.aiItems = [];
         S.aiTranscript = "";

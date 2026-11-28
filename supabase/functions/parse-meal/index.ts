@@ -176,13 +176,10 @@ ${foodsContext}`;
     parts.push({ text: `먹은 내용: ${text}` });
   }
 
-  const geminiBody = {
-    systemInstruction: { parts: [{ text: systemPrompt }] },
-    contents: [{ role: "user", parts }],
-    generationConfig: {
-      temperature: 0.2,
-      responseMimeType: "application/json",
-    },
+  const baseGenConfig: Record<string, unknown> = {
+    temperature: 0.2,
+    maxOutputTokens: 1024,
+    responseMimeType: "application/json",
   };
 
   let lastStatus = 502;
@@ -190,12 +187,35 @@ ${foodsContext}`;
 
   for (const model of MODEL_CANDIDATES) {
     const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(geminiKey)}`;
+    const wantsNoThink = /gemini-(2\.5|3)/.test(model);
+    const makeBody = (disableThink: boolean) => ({
+      systemInstruction: { parts: [{ text: systemPrompt }] },
+      contents: [{ role: "user", parts }],
+      generationConfig: disableThink
+        ? { ...baseGenConfig, thinkingConfig: { thinkingBudget: 0 } }
+        : baseGenConfig,
+    });
+
+    const callOnce = async (disableThink: boolean) => {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 14000);
+      try {
+        return await fetch(geminiUrl, {
+          method: "POST",
+          signal: ctrl.signal,
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(makeBody(disableThink)),
+        });
+      } finally {
+        clearTimeout(timer);
+      }
+    };
+
     try {
-      const gRes = await fetch(geminiUrl, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(geminiBody),
-      });
+      let gRes = await callOnce(wantsNoThink);
+      if (!gRes.ok && gRes.status === 400 && wantsNoThink) {
+        gRes = await callOnce(false);
+      }
 
       if (!gRes.ok) {
         lastStatus = gRes.status;
@@ -207,7 +227,6 @@ ${foodsContext}`;
         } catch {
           lastReason = errBody.slice(0, 120);
         }
-        // Retry next model on 404 (not found) or 429 (quota) or 503 (overloaded)
         if (gRes.status === 404 || gRes.status === 429 || gRes.status === 503) {
           continue;
         }
