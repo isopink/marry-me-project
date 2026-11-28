@@ -115,14 +115,79 @@ button {
 }
 
 @keyframes fadeUp {
-  from { opacity: 0; transform: translateY(8px); }
+  from { opacity: 0; transform: translateY(10px); }
   to { opacity: 1; transform: translateY(0); }
 }
 
 @media (prefers-reduced-motion: no-preference) {
   .anim-in {
+    animation: fadeUp 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  .tab-panel.tab-enter,
+  .step-pane.step-enter {
     animation: fadeUp 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
   }
+}
+
+/* Smooth Progressive Reveal (Fade In / Fade Out + Height Collapse) */
+.reveal-wrap {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transform: translateY(6px);
+  pointer-events: none;
+  transition:
+    grid-template-rows 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.24s ease,
+    transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.reveal-wrap.is-shown {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+.reveal-inner {
+  overflow: hidden;
+  min-height: 0;
+}
+
+/* Inline Fade Button (e.g., AI Parse button appears smoothly when text is entered) */
+.ai-actions .voice-btn {
+  flex: 1;
+  transition: flex 0.28s cubic-bezier(0.22, 1, 0.36, 1), background 0.15s, color 0.15s, transform 0.12s;
+}
+.ai-actions.has-text .voice-btn {
+  flex: 0 0 auto;
+}
+.fade-btn {
+  flex: 0 0 0px;
+  max-width: 0;
+  padding-left: 0;
+  padding-right: 0;
+  margin-left: -8px;
+  opacity: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  pointer-events: none;
+  transform: scale(0.95);
+  transition:
+    flex 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    max-width 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    padding 0.24s ease,
+    margin 0.24s ease,
+    opacity 0.22s ease,
+    transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.ai-actions.has-text .fade-btn {
+  flex: 1 1 auto;
+  max-width: 300px;
+  padding-left: 20px;
+  padding-right: 20px;
+  margin-left: 0;
+  opacity: 1;
+  pointer-events: auto;
+  transform: scale(1);
 }
 
 /* ---------- Cards & Common Typography ---------- */
@@ -771,6 +836,7 @@ button.brand:active {
 .detail-foot {
   display: flex;
   justify-content: flex-end;
+  gap: 8px;
 }
 .detail-edit-btn {
   padding: 8px 14px;
@@ -780,6 +846,12 @@ button.brand:active {
   font-size: 13px;
   font-weight: 700;
   box-shadow: 0 1px 4px rgba(17, 17, 17, 0.06);
+  transition: transform 0.12s;
+}
+.detail-edit-btn.danger {
+  background: var(--red-soft);
+  color: var(--red-text);
+  box-shadow: none;
 }
 .detail-edit-btn:active {
   transform: scale(0.96);
@@ -1321,16 +1393,17 @@ button.brand:active {
   border-top: 0;
 }
 .item {
-  display: grid;
-  grid-template-columns: 1fr 34px;
-  gap: 6px;
-  align-items: center;
+  display: block;
   padding: 10px 0;
 }
 .item.readonly {
+  display: grid;
   grid-template-columns: 1fr auto;
+  gap: 8px;
+  align-items: center;
 }
 .item-main {
+  width: 100%;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1636,10 +1709,25 @@ button.brand:active {
 .cheer-form {
   display: flex;
   flex-direction: column;
-  gap: 8px;
   margin-bottom: 12px;
 }
+.cheer-form > input {
+  width: 100%;
+  height: 46px;
+  border: 1.5px solid transparent;
+  border-radius: 14px;
+  background: var(--fill);
+  padding: 0 14px;
+  font-size: 15px;
+  transition: background 0.15s, border-color 0.15s;
+}
+.cheer-form > input:focus {
+  background: var(--surface);
+  border-color: var(--ink);
+  outline: none;
+}
 .cheer-form select {
+  flex: 1;
   height: 44px;
   border: 0;
   border-radius: 13px;
@@ -1653,25 +1741,10 @@ button.brand:active {
   display: flex;
   gap: 8px;
 }
-.cheer-input-row input {
-  flex: 1;
-  min-width: 0;
-  height: 46px;
-  border: 1.5px solid transparent;
-  border-radius: 14px;
-  background: var(--fill);
-  padding: 0 14px;
-  font-size: 15px;
-}
-.cheer-input-row input:focus {
-  background: var(--surface);
-  border-color: var(--ink);
-  outline: none;
-}
 .cheer-input-row .primary {
-  min-height: 46px;
-  padding: 0 16px;
-  border-radius: 14px;
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: 13px;
   font-size: 14px;
   flex: none;
 }
@@ -2078,7 +2151,7 @@ button.brand:active {
   color: var(--ink);
 }
 
-/* ---------- BOTTOM SHEETS ---------- */
+/* ---------- BOTTOM SHEETS (Fade In/Out + Slide) ---------- */
 .sheet {
   position: fixed;
   inset: 0;
@@ -2086,6 +2159,13 @@ button.brand:active {
   display: flex;
   align-items: flex-end;
   justify-content: center;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.24s ease;
+}
+.sheet.is-open {
+  opacity: 1;
+  pointer-events: auto;
 }
 .sheetbg {
   position: absolute;
@@ -2104,6 +2184,11 @@ button.brand:active {
   border-radius: 26px 26px 0 0;
   padding: 10px 20px calc(28px + env(safe-area-inset-bottom, 0px));
   box-shadow: 0 -8px 32px rgba(17, 17, 17, 0.14);
+  transform: translateY(32px);
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.sheet.is-open .sheetbox {
+  transform: translateY(0);
 }
 .sheet-handle {
   width: 38px;
@@ -2176,12 +2261,14 @@ button.brand:active {
   gap: 8px;
 }
 
-/* ---------- TOAST ---------- */
+/* ---------- TOAST (Smooth Fade In/Out) ---------- */
 .toast {
   position: fixed;
   left: 50%;
-  transform: translateX(-50%);
   bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+  transform: translate(-50%, 10px);
+  opacity: 0;
+  pointer-events: none;
   background: rgba(17, 17, 17, 0.92);
   color: #FFFFFF;
   padding: 12px 20px;
@@ -2192,4 +2279,9 @@ button.brand:active {
   max-width: calc(min(440px, 100%) - 32px);
   text-align: center;
   box-shadow: 0 8px 24px rgba(17, 17, 17, 0.22);
+  transition: opacity 0.22s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.toast.is-shown {
+  opacity: 1;
+  transform: translate(-50%, 0);
 }

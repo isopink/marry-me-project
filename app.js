@@ -88,9 +88,14 @@
   function toast(msg) {
     const t = $("toast");
     t.textContent = msg;
-    t.hidden = false;
     clearTimeout(toast._t);
-    toast._t = setTimeout(() => { t.hidden = true; }, 2400);
+    clearTimeout(toast._h);
+    t.hidden = false;
+    requestAnimationFrame(() => t.classList.add("is-shown"));
+    toast._t = setTimeout(() => {
+      t.classList.remove("is-shown");
+      toast._h = setTimeout(() => { t.hidden = true; }, 250);
+    }, 2400);
   }
 
   /* ---------- SHA-256 (WebCrypto + pure-JS fallback for non-HTTPS LAN testing) ---------- */
@@ -241,7 +246,7 @@
   const S = {
     authTab: "login",
     signupStep: 1,
-    clubMode: "solo", // "solo" | "join"
+    clubMode: null, // null | "solo" | "join"
     tab: "home",
     token: null,
     group: null,
@@ -782,7 +787,6 @@
                   <span class="nm">${esc(i.name)}<small>${esc(i.label || "")}</small></span>
                   <span class="k">${fmt(i.kcal)} ${chevDown}</span>
                 </button>
-                <button type="button" class="x" data-del="${esc(i.id)}" aria-label="${esc(i.name)} 삭제">×</button>
               </div>
               ${open ? `
                 <div class="detail-drawer">
@@ -792,6 +796,7 @@
                     <div class="macro-pill"><span>지방</span><b>${r1(i.f)}g</b></div>
                   </div>
                   <div class="detail-foot">
+                    <button type="button" class="detail-edit-btn danger" data-del="${esc(i.id)}">삭제</button>
                     <button type="button" class="detail-edit-btn" data-edit="${esc(i.id)}">수정하기</button>
                   </div>
                 </div>
@@ -1138,17 +1143,32 @@
     $("accountInfo").textContent = `${disp}${loginSuffix} / ${S.group?.name || "클럽"} (${S.group?.code || "—"})`;
   }
 
+  function openSheetEl(el, focusEl) {
+    clearTimeout(el._closeT);
+    el.hidden = false;
+    document.body.style.overflow = "hidden";
+    requestAnimationFrame(() => {
+      el.classList.add("is-open");
+      if (focusEl) focusEl.focus();
+    });
+  }
+  function closeSheetEl(el, returnFocusEl) {
+    el.classList.remove("is-open");
+    clearTimeout(el._closeT);
+    el._closeT = setTimeout(() => {
+      el.hidden = true;
+      document.body.style.overflow = "";
+      if (returnFocusEl) returnFocusEl.focus();
+    }, 260);
+  }
+
   function openSettings() {
     renderSettingsForm();
     $("settingsWarn").hidden = true;
-    $("settingsSheet").hidden = false;
-    document.body.style.overflow = "hidden";
-    $("closeSettings").focus();
+    openSheetEl($("settingsSheet"), $("closeSettings"));
   }
   function closeSettings() {
-    $("settingsSheet").hidden = true;
-    document.body.style.overflow = "";
-    $("openSettings").focus();
+    closeSheetEl($("settingsSheet"), $("openSettings"));
   }
 
   /* ---------- Member Read-Only Detail Sheet ---------- */
@@ -1198,13 +1218,10 @@
         }
       </div>
     `;
-    $("memberSheet").hidden = false;
-    document.body.style.overflow = "hidden";
-    $("closeMemberSheet").focus();
+    openSheetEl($("memberSheet"), $("closeMemberSheet"));
   }
   function closeMemberSheet() {
-    $("memberSheet").hidden = true;
-    document.body.style.overflow = "";
+    closeSheetEl($("memberSheet"));
   }
 
   /* ---------- Auth UI ---------- */
@@ -1237,6 +1254,22 @@
     }
   }
 
+  function syncAuthReveals() {
+    const lOk = !!($("l_name")?.value.trim() && /^\d{4,6}$/.test($("l_pin")?.value.trim() || "") && $("l_code")?.value.trim());
+    $("loginActionWrap")?.classList.toggle("is-shown", lOk);
+
+    const s1Ok = !!($("s_name")?.value.trim() && /^\d{4,6}$/.test($("s_pin")?.value.trim() || ""));
+    $("step1NextWrap")?.classList.toggle("is-shown", s1Ok);
+
+    const isJoin = S.clubMode === "join";
+    $("s_code_wrap")?.classList.toggle("is-shown", isJoin);
+    const s2Ok = S.clubMode === "solo" || (isJoin && ($("s_code")?.value.trim().length || 0) >= 4);
+    $("step2NextWrap")?.classList.toggle("is-shown", s2Ok);
+
+    const s3Ok = !!(num($("s_height")?.value) >= 100 && num($("s_weight")?.value) >= 30 && num($("s_goal_weight")?.value) >= 30 && $("s_goal_date")?.value);
+    $("step3SubmitWrap")?.classList.toggle("is-shown", s3Ok);
+  }
+
   function showAuth(bannerMsg = "") {
     $("appView").hidden = true;
     $("authView").hidden = false;
@@ -1258,37 +1291,47 @@
       $("authBanner").hidden = true;
     }
     setAuthTab(S.authTab);
+    syncAuthReveals();
     loadHotClubs();
   }
 
   function setClubMode(mode) {
-    S.clubMode = mode === "join" ? "join" : "solo";
+    S.clubMode = (mode === "join" || mode === "solo") ? mode : null;
     document.querySelectorAll("[data-clubmode]").forEach((b) => {
       b.setAttribute("aria-pressed", String(b.dataset.clubmode === S.clubMode));
     });
     const isJoin = S.clubMode === "join";
-    if ($("s_code_wrap")) $("s_code_wrap").hidden = !isJoin;
     if ($("s_show_weight_wrap")) $("s_show_weight_wrap").hidden = !isJoin;
     if ($("signupSubmit")) $("signupSubmit").textContent = isJoin ? "참여하고 시작하기" : "혼자 시작하기";
+    syncAuthReveals();
   }
 
   function setSignupStep(step) {
     S.signupStep = Math.max(1, Math.min(3, step));
-    if ($("signupStep1")) $("signupStep1").hidden = S.signupStep !== 1;
-    if ($("signupStep2")) $("signupStep2").hidden = S.signupStep !== 2;
-    if ($("signupStep3")) $("signupStep3").hidden = S.signupStep !== 3;
+    [1, 2, 3].forEach((n) => {
+      const pane = $(`signupStep${n}`);
+      if (!pane) return;
+      const show = S.signupStep === n;
+      pane.hidden = !show;
+      pane.classList.remove("step-enter");
+      if (show) { void pane.offsetWidth; pane.classList.add("step-enter"); }
+    });
     if (S.signupStep === 2) setClubMode(S.clubMode);
     if (S.signupStep === 3) {
       if (!$("s_goal_date").value) $("s_goal_date").value = shift(ymd(new Date()), 90);
       setClubMode(S.clubMode);
       updateSignupPreview();
     }
+    syncAuthReveals();
   }
 
   function setTab(tab) {
     S.tab = tab || "home";
     document.querySelectorAll("[data-tabpanel]").forEach((p) => {
-      p.hidden = p.dataset.tabpanel !== S.tab;
+      const active = p.dataset.tabpanel === S.tab;
+      p.hidden = !active;
+      p.classList.remove("tab-enter");
+      if (active) { void p.offsetWidth; p.classList.add("tab-enter"); }
     });
     document.querySelectorAll("#bottomNav [data-tab]").forEach((b) => {
       if (b.dataset.tab === S.tab) b.setAttribute("aria-current", "page");
@@ -1317,6 +1360,7 @@
     if (!isLogin) {
       setSignupStep(S.signupStep || 1);
     }
+    syncAuthReveals();
   }
 
   function updateSignupPreview() {
@@ -1411,9 +1455,14 @@
     });
   });
 
+  ["l_name", "l_pin", "l_code", "s_name", "s_pin", "s_code"].forEach((id) => {
+    $(id)?.addEventListener("input", syncAuthReveals);
+    $(id)?.addEventListener("change", syncAuthReveals);
+  });
+
   ["s_sex", "s_height", "s_weight", "s_goal_weight", "s_goal_date"].forEach((id) => {
-    $(id).addEventListener("input", updateSignupPreview);
-    $(id).addEventListener("change", updateSignupPreview);
+    $(id).addEventListener("input", () => { updateSignupPreview(); syncAuthReveals(); });
+    $(id).addEventListener("change", () => { updateSignupPreview(); syncAuthReveals(); });
   });
 
   $("loginForm").addEventListener("submit", async (e) => {
@@ -1894,6 +1943,7 @@
         S.aiItems = items.map((it) => ({ ...it, checked: true }));
         if (res.transcript && $("aiMealInput") && !$("aiMealInput").value.trim()) {
           $("aiMealInput").value = res.transcript;
+          syncAiActions();
         }
       }
       renderAiPreview();
@@ -1991,6 +2041,12 @@
     }
   }
 
+  function syncAiActions() {
+    const hasText = ($("aiMealInput")?.value.trim().length || 0) > 0;
+    $("aiActions")?.classList.toggle("has-text", hasText);
+  }
+  $("aiMealInput")?.addEventListener("input", syncAiActions);
+
   if ($("aiParseBtn")) {
     $("aiParseBtn").onclick = () => {
       const text = $("aiMealInput").value.trim();
@@ -2049,6 +2105,7 @@
         S.aiItems = [];
         S.aiTranscript = "";
         if ($("aiMealInput")) $("aiMealInput").value = "";
+        syncAiActions();
         renderAiPreview();
         saveCurrentDay();
         render();
@@ -2081,6 +2138,14 @@
   $("settingsCopyCode").onclick = copyInviteCode;
   $("refreshClubBtn").onclick = () => refreshClub(false);
 
+  function syncCheerReveal() {
+    const active = ($("cheerText")?.value.trim().length || 0) > 0 || $("cheerForm")?.contains(document.activeElement);
+    $("cheerControls")?.classList.toggle("is-shown", !!active);
+  }
+  $("cheerText")?.addEventListener("focus", syncCheerReveal);
+  $("cheerText")?.addEventListener("input", syncCheerReveal);
+  $("cheerForm")?.addEventListener("focusout", () => setTimeout(syncCheerReveal, 120));
+
   $("cheerForm").addEventListener("submit", async (e) => {
     e.preventDefault();
     const text = $("cheerText").value.trim();
@@ -2092,6 +2157,8 @@
       const inserted = await callRpc("rpc_send_cheer", { p_token: S.token, p_to_member: toMember, p_text: text });
       S.club.cheers = [inserted, ...(S.club.cheers || [])].slice(0, 30);
       $("cheerText").value = "";
+      $("cheerText").blur();
+      syncCheerReveal();
       renderClub();
       toast("응원을 보냈어요!");
     } catch (err) {

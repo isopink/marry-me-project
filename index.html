@@ -48,7 +48,11 @@
           <label class="half">닉네임<input id="l_name" required maxlength="20" placeholder="가입한 닉네임"></label>
           <label class="half">비밀번호<input id="l_pin" type="password" inputmode="numeric" pattern="[0-9]{4,6}" minlength="4" maxlength="6" required placeholder="숫자 4~6자리"></label>
           <label class="wide">참여 코드<input id="l_code" required autocomplete="off" autocapitalize="characters" placeholder="예: MM4829"></label>
-          <div class="actions"><button type="submit" class="primary full" id="loginSubmit">로그인</button></div>
+          <div class="wide reveal-wrap" id="loginActionWrap">
+            <div class="reveal-inner">
+              <div class="actions"><button type="submit" class="primary full" id="loginSubmit">로그인</button></div>
+            </div>
+          </div>
         </form>
 
         <!-- 3-Step Friendly Onboarding Form -->
@@ -62,7 +66,11 @@
             <div class="form">
               <label class="wide">닉네임<input id="s_name" maxlength="20" placeholder="사용할 닉네임"></label>
               <label class="wide">비밀번호<input id="s_pin" type="password" inputmode="numeric" pattern="[0-9]{4,6}" minlength="4" maxlength="6" placeholder="숫자 4~6자리"></label>
-              <div class="actions"><button type="button" class="primary full" id="step1Next">다음</button></div>
+              <div class="wide reveal-wrap" id="step1NextWrap">
+                <div class="reveal-inner">
+                  <div class="actions"><button type="button" class="primary full" id="step1Next">다음</button></div>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -74,7 +82,7 @@
             </div>
             <h4 class="step-q">같이 하는 클럽이 있나요?</h4>
             <div class="choice-stack" role="radiogroup" aria-label="클럽 여부">
-              <button type="button" class="choice-card" data-clubmode="solo" aria-pressed="true">
+              <button type="button" class="choice-card" data-clubmode="solo" aria-pressed="false">
                 <strong>없어요, 혼자 할래요</strong>
                 <span>개인 기록으로 바로 시작해요</span>
               </button>
@@ -83,10 +91,18 @@
                 <span>친구에게 받은 코드로 함께해요</span>
               </button>
             </div>
-            <div id="s_code_wrap" class="step-code-wrap" hidden>
-              <label class="wide">참여 코드<input id="s_code" autocomplete="off" autocapitalize="characters" placeholder="예: MM4829"></label>
+            <div class="reveal-wrap" id="s_code_wrap">
+              <div class="reveal-inner">
+                <div class="step-code-wrap">
+                  <label class="wide">참여 코드<input id="s_code" autocomplete="off" autocapitalize="characters" placeholder="예: MM4829"></label>
+                </div>
+              </div>
             </div>
-            <div class="actions"><button type="button" class="primary full" id="step2Next">다음</button></div>
+            <div class="reveal-wrap" id="step2NextWrap">
+              <div class="reveal-inner">
+                <div class="actions"><button type="button" class="primary full" id="step2Next">다음</button></div>
+              </div>
+            </div>
           </div>
 
           <!-- Step 3: Body & Goal -->
@@ -110,7 +126,11 @@
               <label class="check wide" id="s_show_weight_wrap" hidden><input type="checkbox" id="s_show_weight"> 클럽에 내 체중 공개하기</label>
               <div id="signupPreview" class="wide plan-preview" hidden></div>
               <div id="signupWarn" class="wide warn-box" hidden></div>
-              <div class="actions"><button type="submit" class="primary full" id="signupSubmit">혼자 시작하기</button></div>
+              <div class="wide reveal-wrap" id="step3SubmitWrap">
+                <div class="reveal-inner">
+                  <div class="actions"><button type="submit" class="primary full" id="signupSubmit">혼자 시작하기</button></div>
+                </div>
+              </div>
             </div>
           </div>
         </form>
@@ -239,7 +259,7 @@
           </div>
           <div class="ai-input-wrap">
             <textarea id="aiMealInput" rows="2" maxlength="300" placeholder="예: 점심에 닭가슴살 2팩, 햇반 하나"></textarea>
-            <div class="ai-actions">
+            <div class="ai-actions" id="aiActions">
               <button type="button" class="voice-btn" id="voiceBtn" aria-label="음성 녹음" aria-pressed="false">
                 <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <rect x="9" y="2" width="6" height="12" rx="3"/>
@@ -249,7 +269,7 @@
                 </svg>
                 <span id="voiceBtnText">말하기</span>
               </button>
-              <button type="button" class="primary grow" id="aiParseBtn">분석하기</button>
+              <button type="button" class="primary grow fade-btn" id="aiParseBtn">분석하기</button>
             </div>
           </div>
           <div class="ai-preview" id="aiPreview" hidden></div>
@@ -356,10 +376,14 @@
               <h3>응원 남기기</h3>
             </div>
             <form id="cheerForm" class="cheer-form">
-              <select id="cheerTo" aria-label="받는 사람"></select>
-              <div class="cheer-input-row">
-                <input id="cheerText" maxlength="140" required placeholder="짧은 응원 메시지를 남겨 보세요">
-                <button type="submit" class="primary" id="cheerBtn">전송</button>
+              <input id="cheerText" maxlength="140" required placeholder="짧은 응원 메시지를 남겨 보세요">
+              <div class="reveal-wrap" id="cheerControls">
+                <div class="reveal-inner">
+                  <div class="cheer-input-row" style="padding-top:8px">
+                    <select id="cheerTo" aria-label="받는 사람"></select>
+                    <button type="submit" class="primary" id="cheerBtn">전송</button>
+                  </div>
+                </div>
               </div>
             </form>
             <div id="cheerList" class="cheer-list"></div>
