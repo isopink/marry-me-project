@@ -12,9 +12,16 @@ const CORS_HEADERS = {
 };
 
 const DAILY_LIMIT = Math.max(1, Number(Deno.env.get("AI_DAILY_LIMIT") || "30"));
-const GEMINI_MODEL = Deno.env.get("GEMINI_MODEL") || "gemini-2.5-flash";
+const PREFERRED_MODEL = (Deno.env.get("GEMINI_MODEL") || "").trim();
+const MODEL_CANDIDATES = Array.from(
+  new Set([
+    ...(PREFERRED_MODEL ? [PREFERRED_MODEL] : []),
+    "gemini-2.5-flash",
+    "gemini-2.5-flash-lite",
+    "gemini-2.0-flash",
+  ])
+);
 
-// Per-isolate daily rate limit counter (memberId:YYYY-MM-DD -> count)
 const rateMap = new Map<string, number>();
 
 function jsonRes(body: unknown, status = 200) {
@@ -37,6 +44,24 @@ interface FoodHint {
   f: number;
 }
 
+function extractJsonObject(raw: string): Record<string, unknown> | null {
+  const cleaned = raw.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
+  try {
+    return JSON.parse(cleaned);
+  } catch {
+    const start = cleaned.indexOf("{");
+    const end = cleaned.lastIndexOf("}");
+    if (start >= 0 && end > start) {
+      try {
+        return JSON.parse(cleaned.slice(start, end + 1));
+      } catch {
+        return null;
+      }
+    }
+    return null;
+  }
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: CORS_HEADERS });
@@ -45,7 +70,7 @@ Deno.serve(async (req) => {
     return jsonRes({ error: "POST 요청만 지원합니다." }, 405);
   }
 
-  const geminiKey = Deno.env.get("GEMINI_API_KEY");
+  const geminiKey = (Deno.env.get("GEMINI_API_KEY") || "").trim();
   if (!geminiKey) {
     return jsonRes({ error: "서버에 GEMINI_API_KEY가 설정되지 않았어요." }, 500);
   }
@@ -69,7 +94,6 @@ Deno.serve(async (req) => {
     return jsonRes({ error: "로그인이 필요해요." }, 401);
   }
 
-  // Verify Marry Me session token via service role
   const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
   const admin = createClient(supabaseUrl, serviceKey, {
@@ -115,15 +139,22 @@ Deno.serve(async (req) => {
     : "(저장된 음식 없음)";
 
   const systemPrompt = `당신은 한국어 다이어트 식단 분석기입니다.
-사용자가 말하거나 입력한 내용을 분석해서 먹은 음식 목록과 영양성분(칼로리, 단백질, 탄수화물, 지방)을 JSON으로 반환하세요.
+사용자가 말하거나 입력한 내용을 분석해서 아래 JSON 형식으로만 답하세요. 마크다운이나 설명은 절대 붙이지 마세요.
+
+반환 JSON 형식:
+{
+  "transcript": "입력 또는 인식된 한국어 문장",
+  "items": [
+    { "meal": "b|l|d|s", "name": "음식명", "label": "분량", "kcal": 숫자, "p": 숫자, "c": 숫자, "f": 숫자 }
+  ]
+}
 
 규칙:
-1. meal 값은 반드시 "b"(아침), "l"(점심), "d"(저녁), "s"(간식) 중 하나여야 합니다. 사용자가 끼니를 명시하지 않았으면 "${defaultMeal}"을 사용하세요.
-2. 아래 "사용자 저장 음식"에 해당하는 음식이면 그 영양성분을 우선 기준으로 삼아 수량에 맞게 비례 계산하세요.
-3. 저장 목록에 없는 일반 한국 음식/프랜차이즈/음료는 일반적인 한국 1인분 기준 영양성분을 현실적으로 추정하세요.
-4. "반 그릇", "반 개", "조금", "2팩", "1.5개" 같은 분량 표현을 label(예: "반 그릇", "1팩 × 2")과 영양성분에 정확히 반영하세요.
-5. 음성이 입력된 경우 transcript에 한국어로 들은 내용을 자연스럽게 적고, 텍스트만 입력된 경우 입력 텍스트를 그대로 넣으세요.
-6. 음식과 관련 없는 내용이면 items를 빈 배열로 반환하세요.
+1. meal은 반드시 "b"(아침), "l"(점심), "d"(저녁), "s"(간식) 중 하나입니다. 끼니 언급이 없으면 "${defaultMeal}"을 쓰세요.
+2. 아래 "사용자 저장 음식"에 해당하는 음식이면 그 영양성분을 기준으로 수량에 맞게 계산하세요.
+3. 저장 목록에 없는 일반 한국 음식/간식/음료는 한국 1인분 기준 칼로리와 탄단지를 현실적으로 추정하세요.
+4. "반 그릇", "2팩", "1개" 같은 분량 표현을 label과 영양성분에 반영하세요.
+5. 음성이 없으면 transcript에 입력 텍스트를 그대로 넣으세요.
 
 사용자 저장 음식:
 ${foodsContext}`;
@@ -131,8 +162,8 @@ ${foodsContext}`;
   const parts: Array<Record<string, unknown>> = [];
   if (audioBase64) {
     parts.push({
-      inline_data: {
-        mime_type: mimeType,
+      inlineData: {
+        mimeType,
         data: audioBase64,
       },
     });
@@ -145,83 +176,88 @@ ${foodsContext}`;
     parts.push({ text: `먹은 내용: ${text}` });
   }
 
-  const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent?key=${encodeURIComponent(geminiKey)}`;
-
   const geminiBody = {
-    system_instruction: { parts: [{ text: systemPrompt }] },
+    systemInstruction: { parts: [{ text: systemPrompt }] },
     contents: [{ role: "user", parts }],
     generationConfig: {
       temperature: 0.2,
       responseMimeType: "application/json",
-      responseSchema: {
-        type: "OBJECT",
-        properties: {
-          transcript: { type: "STRING" },
-          items: {
-            type: "ARRAY",
-            items: {
-              type: "OBJECT",
-              properties: {
-                meal: { type: "STRING", enum: ["b", "l", "d", "s"] },
-                name: { type: "STRING" },
-                label: { type: "STRING" },
-                kcal: { type: "NUMBER" },
-                p: { type: "NUMBER" },
-                c: { type: "NUMBER" },
-                f: { type: "NUMBER" },
-              },
-              required: ["meal", "name", "label", "kcal", "p", "c", "f"],
-            },
-          },
-        },
-        required: ["transcript", "items"],
-      },
     },
   };
 
-  try {
-    const gRes = await fetch(geminiUrl, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(geminiBody),
-    });
+  let lastStatus = 502;
+  let lastReason = "";
 
-    if (!gRes.ok) {
-      const errText = await gRes.text();
-      console.error("Gemini error:", gRes.status, errText);
-      return jsonRes({ error: "AI 분석 중 오류가 발생했어요. 잠시 후 다시 시도해 주세요." }, 502);
+  for (const model of MODEL_CANDIDATES) {
+    const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(geminiKey)}`;
+    try {
+      const gRes = await fetch(geminiUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(geminiBody),
+      });
+
+      if (!gRes.ok) {
+        lastStatus = gRes.status;
+        const errBody = await gRes.text();
+        console.error(`Gemini error (${model}, ${gRes.status}):`, errBody);
+        try {
+          const ej = JSON.parse(errBody);
+          lastReason = String(ej?.error?.message || "").slice(0, 120);
+        } catch {
+          lastReason = errBody.slice(0, 120);
+        }
+        // Retry next model on 404 (not found) or 429 (quota) or 503 (overloaded)
+        if (gRes.status === 404 || gRes.status === 429 || gRes.status === 503) {
+          continue;
+        }
+        break;
+      }
+
+      const gJson = await gRes.json();
+      const rawText = gJson?.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (!rawText) {
+        return jsonRes({ error: "음식을 인식하지 못했어요. 조금 더 자세히 입력해 주세요." }, 422);
+      }
+
+      const parsed = extractJsonObject(rawText);
+      if (!parsed) {
+        console.error("Unparseable JSON from Gemini:", rawText);
+        return jsonRes({ error: "분석 결과를 읽지 못했어요. 다시 시도해 주세요." }, 500);
+      }
+
+      const items = Array.isArray(parsed.items)
+        ? parsed.items
+            .filter((it: Record<string, unknown>) => it && String(it.name || "").trim())
+            .slice(0, 15)
+            .map((it: Record<string, unknown>) => ({
+              meal: ["b", "l", "d", "s"].includes(String(it.meal)) ? String(it.meal) : defaultMeal,
+              name: String(it.name).trim().slice(0, 40),
+              label: String(it.label || "1인분").trim().slice(0, 30),
+              kcal: Math.max(0, Math.round(Number(it.kcal) || 0)),
+              p: Math.max(0, Math.round((Number(it.p) || 0) * 10) / 10),
+              c: Math.max(0, Math.round((Number(it.c) || 0) * 10) / 10),
+              f: Math.max(0, Math.round((Number(it.f) || 0) * 10) / 10),
+            }))
+        : [];
+
+      rateMap.set(rKey, used + 1);
+
+      return jsonRes({
+        transcript: String(parsed.transcript || text || "").trim(),
+        items,
+      });
+    } catch (err) {
+      console.error(`parse-meal fetch error (${model}):`, err);
+      lastReason = err instanceof Error ? err.message : String(err);
     }
-
-    const gJson = await gRes.json();
-    const rawText = gJson?.candidates?.[0]?.content?.parts?.[0]?.text;
-    if (!rawText) {
-      return jsonRes({ error: "음식을 인식하지 못했어요. 조금 더 자세히 말해 주세요." }, 422);
-    }
-
-    const parsed = JSON.parse(rawText);
-    const items = Array.isArray(parsed.items)
-      ? parsed.items
-          .filter((it: Record<string, unknown>) => it && String(it.name || "").trim())
-          .slice(0, 15)
-          .map((it: Record<string, unknown>) => ({
-            meal: ["b", "l", "d", "s"].includes(String(it.meal)) ? String(it.meal) : defaultMeal,
-            name: String(it.name).trim().slice(0, 40),
-            label: String(it.label || "1인분").trim().slice(0, 30),
-            kcal: Math.max(0, Math.round(Number(it.kcal) || 0)),
-            p: Math.max(0, Math.round((Number(it.p) || 0) * 10) / 10),
-            c: Math.max(0, Math.round((Number(it.c) || 0) * 10) / 10),
-            f: Math.max(0, Math.round((Number(it.f) || 0) * 10) / 10),
-          }))
-      : [];
-
-    rateMap.set(rKey, used + 1);
-
-    return jsonRes({
-      transcript: String(parsed.transcript || text || "").trim(),
-      items,
-    });
-  } catch (err) {
-    console.error("parse-meal unexpected error:", err);
-    return jsonRes({ error: "분석 결과를 처리하지 못했어요." }, 500);
   }
+
+  if (lastStatus === 400 || lastStatus === 403) {
+    return jsonRes({ error: `Gemini API 키 확인이 필요해요 (${lastStatus}: ${lastReason || "권한 오류"})` }, 502);
+  }
+  if (lastStatus === 429) {
+    return jsonRes({ error: "Gemini 무료 호출 한도에 도달했어요. 1분 뒤 다시 시도해 주세요." }, 429);
+  }
+  return jsonRes({ error: `AI 분석 오류 (${lastStatus}${lastReason ? `: ${lastReason}` : ""})` }, 502);
 });
