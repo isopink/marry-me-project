@@ -504,6 +504,10 @@
     if (fn === "rpc_get_me" || fn === "rpc_login" || fn === "rpc_create_group" || fn === "rpc_join_group") {
       return { token: "demo-token", group: DEMO_DB.group, member: DEMO_DB.member, logs: DEMO_DB.logs };
     }
+    if (fn === "rpc_find_account" || fn === "rpc_reset_pin") {
+      return { name: DEMO_DB.member.name };
+    }
+    if (fn === "rpc_bind_device") return true;
     if (fn === "rpc_upsert_day_log") {
       const idx = DEMO_DB.logs.findIndex((l) => l.date === p.p_date);
       const row = { date: p.p_date, day_type: p.p_day_type, items: p.p_items, totals: p.p_totals, weight: p.p_weight, memo: p.p_memo };
@@ -1406,6 +1410,8 @@
     const isLogin = S.authTab === "login";
     $("loginForm").hidden = !isLogin;
     $("signupForm").hidden = isLogin;
+    if ($("recoverForm")) $("recoverForm").hidden = true;
+    if ($("authTabs")) $("authTabs").hidden = false;
     if (!isLogin) {
       setSignupStep(S.signupStep || 1);
     }
@@ -1521,7 +1527,9 @@
       });
       const code = res.group?.code || lastCode;
       saveSession(res.token, code);
-      saveDeviceMember({ name, code });
+      saveDeviceMember({ name: res.member?.name || name, code });
+      const devId = getDeviceId();
+      if (devId) callRpc("rpc_bind_device", { p_token: res.token, p_device_id: devId }).catch(() => {});
       await loadMe(res.token);
       toast(`${nickOf(S.member)}님, 환영해요!`);
     } catch (err) {
@@ -1529,6 +1537,109 @@
         showAuth("Supabase SQL Editor에서 schema.sql을 먼저 실행해 주세요.");
       } else {
         toast(err.message || "로그인에 실패했어요");
+      }
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  /* ---------- Find Nickname / Reset Password (device-bound) ---------- */
+  let recoverMode = "id";
+  let recoverName = "";
+
+  function closeRecover() {
+    $("recoverForm").hidden = true;
+    $("authTabs").hidden = false;
+    $("loginForm").hidden = false;
+    $("recoverForm").reset();
+    syncAuthReveals();
+  }
+
+  async function openRecover(mode) {
+    recoverMode = mode === "pw" ? "pw" : "id";
+    recoverName = "";
+    $("authTabs").hidden = true;
+    $("loginForm").hidden = true;
+    $("signupForm").hidden = true;
+    const form = $("recoverForm");
+    form.reset();
+    form.hidden = false;
+    form.classList.remove("step-enter");
+    void form.offsetWidth;
+    form.classList.add("step-enter");
+    $("recoverTitle").textContent = recoverMode === "pw" ? "비밀번호 찾기" : "아이디 찾기";
+    $("recoverDesc").textContent = "찾는 중이에요";
+    $("recoverResult").hidden = true;
+    $("recoverPwBox").hidden = true;
+    $("recoverSubmit").hidden = true;
+
+    try {
+      const res = await callRpc("rpc_find_account", { p_device_id: getDeviceId() });
+      recoverName = res?.name || "";
+    } catch (err) {
+      if (err.message === "SCHEMA_MISSING") recoverName = loadDeviceMember()?.name || "";
+    }
+
+    if (!recoverName) {
+      $("recoverDesc").textContent = "이 휴대폰으로 가입된 계정을 찾지 못했어요. 가입할 때 쓴 휴대폰과 브라우저에서 다시 시도해 주세요.";
+      return;
+    }
+    $("recoverName").textContent = recoverName;
+    $("recoverResult").hidden = false;
+    $("recoverSubmit").hidden = false;
+    if (recoverMode === "pw") {
+      $("recoverDesc").textContent = "새 비밀번호를 정해 주세요";
+      $("recoverPwBox").hidden = false;
+      $("recoverSubmit").textContent = "비밀번호 바꾸기";
+      setTimeout(() => $("r_pin")?.focus(), 80);
+    } else {
+      $("recoverDesc").textContent = "가입할 때 쓴 이 휴대폰에서 찾았어요";
+      $("recoverSubmit").textContent = "이 닉네임으로 로그인";
+    }
+  }
+
+  document.querySelectorAll("[data-findmode]").forEach((b) => {
+    b.addEventListener("click", () => openRecover(b.dataset.findmode));
+  });
+  $("recoverBack").onclick = closeRecover;
+
+  $("recoverForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!recoverName) return;
+    if (recoverMode === "id") {
+      closeRecover();
+      $("l_name").value = recoverName;
+      $("l_pin").value = "";
+      syncAuthReveals();
+      $("l_pin").focus();
+      return;
+    }
+    const pin = $("r_pin").value.trim();
+    const pin2 = $("r_pin2").value.trim();
+    if (!/^\d{4,6}$/.test(pin)) {
+      toast("비밀번호는 숫자 4~6자리로 정해 주세요");
+      return;
+    }
+    if (pin !== pin2) {
+      toast("비밀번호가 서로 달라요");
+      return;
+    }
+    const btn = $("recoverSubmit");
+    btn.disabled = true;
+    try {
+      const newHash = await hashPin(recoverName, pin);
+      await callRpc("rpc_reset_pin", { p_device_id: getDeviceId(), p_new_pin_hash: newHash });
+      closeRecover();
+      $("l_name").value = recoverName;
+      $("l_pin").value = "";
+      syncAuthReveals();
+      $("l_pin").focus();
+      toast("비밀번호를 바꿨어요. 새 비밀번호로 로그인해 주세요");
+    } catch (err) {
+      if (err.message === "SCHEMA_MISSING") {
+        toast("Supabase SQL Editor에서 schema.sql을 한 번 더 실행해 주세요");
+      } else {
+        toast(err.message || "비밀번호 변경에 실패했어요");
       }
     } finally {
       btn.disabled = false;

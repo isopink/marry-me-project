@@ -215,7 +215,7 @@ ${foodsContext}`;
 
     const callOnce = async (disableThink: boolean) => {
       const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), 22000);
+      const timer = setTimeout(() => ctrl.abort(), 12000);
       try {
         return await fetch(geminiUrl, {
           method: "POST",
@@ -252,8 +252,20 @@ ${foodsContext}`;
           }
           continue;
         }
-        if ((gRes.status === 429 || gRes.status === 503) && queue.length > 0) {
-          continue;
+        if (gRes.status === 429 || gRes.status === 503) {
+          if (!discovered) {
+            discovered = true;
+            const liveModels = await discoverFlashModels(geminiKey);
+            // Prefer lighter, less crowded models first when the main one is busy
+            liveModels.sort((a, b) => Number(/lite/i.test(b)) - Number(/lite/i.test(a)));
+            for (const lm of liveModels) {
+              if (!tried.has(lm)) queue.push(lm);
+            }
+          }
+          if (queue.length > 0) {
+            await new Promise((r) => setTimeout(r, 600));
+            continue;
+          }
         }
         break;
       }
@@ -306,6 +318,9 @@ ${foodsContext}`;
   }
   if (lastStatus === 429) {
     return jsonRes({ error: "Gemini 무료 호출 한도에 도달했어요. 1분 뒤 다시 시도해 주세요." }, 429);
+  }
+  if (lastStatus === 503) {
+    return jsonRes({ error: "지금 AI 서버에 요청이 몰려 있어요. 잠시 후 다시 눌러 주세요." }, 503);
   }
   return jsonRes({ error: `AI 분석 오류 (${lastStatus}${lastReason ? `: ${lastReason}` : ""})` }, 502);
 });

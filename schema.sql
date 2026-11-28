@@ -803,7 +803,78 @@ BEGIN
 END;
 $$;
 
+-- 12e. RPC: Bind current device to an account that has no device yet (older accounts)
+CREATE OR REPLACE FUNCTION public.rpc_bind_device(p_token text, p_device_id text)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_member_id uuid;
+  v_device text := NULLIF(trim(COALESCE(p_device_id, '')), '');
+BEGIN
+  IF v_device IS NULL THEN RETURN false; END IF;
+  SELECT member_id INTO v_member_id FROM public.member_sessions WHERE token = p_token;
+  IF NOT FOUND THEN RETURN false; END IF;
+  IF EXISTS (SELECT 1 FROM public.members WHERE device_id = v_device AND id <> v_member_id) THEN
+    RETURN false;
+  END IF;
+  UPDATE public.members SET device_id = v_device WHERE id = v_member_id AND device_id IS NULL;
+  RETURN true;
+END;
+$$;
+
+-- 12f. RPC: Find nickname registered on this device
+CREATE OR REPLACE FUNCTION public.rpc_find_account(p_device_id text)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_name text;
+  v_device text := NULLIF(trim(COALESCE(p_device_id, '')), '');
+BEGIN
+  IF v_device IS NULL OR length(v_device) < 16 THEN
+    RAISE EXCEPTION '이 휴대폰으로 가입된 계정을 찾지 못했어요.';
+  END IF;
+  SELECT name INTO v_name FROM public.members WHERE device_id = v_device LIMIT 1;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION '이 휴대폰으로 가입된 계정을 찾지 못했어요.';
+  END IF;
+  RETURN jsonb_build_object('name', v_name);
+END;
+$$;
+
+-- 12g. RPC: Reset password from the registered device
+CREATE OR REPLACE FUNCTION public.rpc_reset_pin(p_device_id text, p_new_pin_hash text)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_member public.members;
+  v_device text := NULLIF(trim(COALESCE(p_device_id, '')), '');
+BEGIN
+  IF v_device IS NULL OR length(v_device) < 16 OR COALESCE(length(p_new_pin_hash), 0) < 32 THEN
+    RAISE EXCEPTION '잘못된 요청이에요.';
+  END IF;
+  SELECT * INTO v_member FROM public.members WHERE device_id = v_device LIMIT 1;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION '이 휴대폰으로 가입된 계정을 찾지 못했어요.';
+  END IF;
+  UPDATE public.members SET pin_hash = p_new_pin_hash WHERE id = v_member.id;
+  DELETE FROM public.member_sessions WHERE member_id = v_member.id;
+  RETURN jsonb_build_object('name', v_member.name);
+END;
+$$;
+
 -- 13. Grant execute permissions to anon & authenticated
+GRANT EXECUTE ON FUNCTION public.rpc_bind_device(text, text) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.rpc_find_account(text) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.rpc_reset_pin(text, text) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.rpc_create_group(text, text, text, text, numeric, numeric, numeric, date, date, boolean, jsonb, text, text) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.rpc_get_hot_clubs(int, date) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.rpc_join_group(text, text, text, text, numeric, numeric, numeric, date, date, boolean, jsonb, text) TO anon, authenticated;

@@ -124,7 +124,8 @@ button {
     animation: fadeUp 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
   }
   .tab-panel.tab-enter,
-  .step-pane.step-enter {
+  .step-pane.step-enter,
+  #recoverForm.step-enter {
     animation: fadeUp 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
   }
 }
@@ -2265,6 +2266,62 @@ button.brand:active {
   font-weight: 500;
   color: var(--red-text);
   margin-top: 2px;
+}
+.find-links {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  margin-top: 4px;
+}
+.find-link {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+  padding: 6px 4px;
+  border-radius: 8px;
+  transition: color 0.15s;
+}
+.find-link:active {
+  color: var(--ink);
+}
+.find-sep {
+  width: 1px;
+  height: 11px;
+  background: #D4D4D8;
+}
+.recover-desc {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--muted);
+  line-height: 1.5;
+}
+.recover-result {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 18px;
+  border-radius: 18px;
+  background: var(--red-soft);
+  animation: fadeUp 0.3s ease;
+}
+.recover-result span {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.recover-result strong {
+  font-size: 22px;
+  font-weight: 800;
+  color: var(--red);
+  letter-spacing: -0.02em;
+}
+.recover-pw {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  animation: fadeUp 0.3s ease;
 }
 .device-lock {
   display: flex;

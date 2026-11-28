@@ -52,6 +52,31 @@
               <div class="actions"><button type="submit" class="primary full" id="loginSubmit">로그인</button></div>
             </div>
           </div>
+          <div class="wide find-links">
+            <button type="button" class="find-link" data-findmode="id">아이디 찾기</button>
+            <span class="find-sep" aria-hidden="true"></span>
+            <button type="button" class="find-link" data-findmode="pw">비밀번호 찾기</button>
+          </div>
+        </form>
+
+        <!-- Account Recovery (device-bound) -->
+        <form id="recoverForm" class="form" novalidate hidden>
+          <div class="wide step-head">
+            <h4 id="recoverTitle">아이디 찾기</h4>
+          </div>
+          <p class="wide recover-desc" id="recoverDesc">가입할 때 쓴 이 휴대폰에서만 찾을 수 있어요</p>
+          <div class="wide recover-result" id="recoverResult" hidden>
+            <span>이 휴대폰에 가입된 닉네임</span>
+            <strong id="recoverName"></strong>
+          </div>
+          <div class="wide recover-pw" id="recoverPwBox" hidden>
+            <label class="wide">새 비밀번호<input id="r_pin" type="password" inputmode="numeric" pattern="[0-9]{4,6}" minlength="4" maxlength="6"></label>
+            <label class="wide">새 비밀번호 확인<input id="r_pin2" type="password" inputmode="numeric" pattern="[0-9]{4,6}" minlength="4" maxlength="6"></label>
+          </div>
+          <div class="wide actions">
+            <button type="button" class="ghost" id="recoverBack">돌아가기</button>
+            <button type="submit" class="primary grow" id="recoverSubmit">로그인하러 가기</button>
+          </div>
         </form>
 
         <!-- 2-Step Friendly Onboarding Form -->
