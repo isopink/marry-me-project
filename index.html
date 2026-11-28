@@ -8,11 +8,8 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Marry Me">
-  <meta name="theme-color" content="#FFF8DC" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#121218" media="(prefers-color-scheme: dark)">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&display=swap" rel="stylesheet">
+  <meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
   <link rel="manifest" href="./manifest.json">
   <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
@@ -22,20 +19,18 @@
 
   <!-- AUTH VIEW -->
   <div id="authView" class="auth-wrap" hidden>
-    <div class="ticker" aria-hidden="true"><div class="ticker-track">🐷 먹었으면 적어라 · ⚡ 오늘도 지방 태우는 중 · 🔥 치팅하면 클럽에 박제됨 · 💪 단백질 안 먹으면 근손실 · 💍 MARRY ME PROJECT · 🐷 먹었으면 적어라 · ⚡ 오늘도 지방 태우는 중 ·</div></div>
     <div class="auth-hero">
-      <div class="hero-sticker">🚨 2026 지방 퇴출 본부</div>
-      <h1>MARRY ME</h1>
-      <p>살 빼고 식장 들어가자 💍 안 적으면 살 안 빠짐</p>
+      <h1>Marry Me</h1>
+      <p>함께 기록하고 목표 체중까지 완주해요</p>
     </div>
 
     <div id="authBanner" class="banner" hidden></div>
 
     <div class="auth-card">
       <div class="seg three" id="authTabs" role="tablist" aria-label="시작 방법">
-        <button type="button" data-authtab="login" aria-pressed="true">입장하기</button>
-        <button type="button" data-authtab="create" aria-pressed="false">방 파기</button>
-        <button type="button" data-authtab="join" aria-pressed="false">코드 난입</button>
+        <button type="button" data-authtab="login" aria-pressed="true">로그인</button>
+        <button type="button" data-authtab="create" aria-pressed="false">새 클럽</button>
+        <button type="button" data-authtab="join" aria-pressed="false">코드 참여</button>
       </div>
 
       <!-- Login Form -->
@@ -70,23 +65,22 @@
     </div>
 
     <div class="lb-card" id="hotClubsCard">
-      <h3>🔥 요즘 제일 독한 클럽 <span>최근 7일 활동 기준</span></h3>
+      <h3>🔥 지금 핫한 클럽 <span>최근 7일 활동 기준</span></h3>
       <div id="hotClubsList"><div class="empty">불러오는 중…</div></div>
     </div>
   </div>
 
   <!-- MAIN APP VIEW -->
   <div id="appView" class="wrap" hidden>
-    <div class="ticker" aria-hidden="true"><div class="ticker-track">🐷 먹었으면 적어라 · ⚡ 오늘도 지방 태우는 중 · 🔥 치팅하면 클럽에 박제됨 · 💪 단백질 안 먹으면 근손실 · 💍 MARRY ME PROJECT ·</div></div>
     <div class="top">
       <button type="button" class="brand" id="openSettings" aria-label="Marry Me — 설정 열기" aria-haspopup="dialog">
-        <span>MARRY ME</span>
+        <span>Marry Me</span>
         <span class="brand-sub" id="userBadge"></span>
       </button>
       <div class="datenav">
-        <button id="prev" class="chev" aria-label="이전 날"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+        <button id="prev" class="chev" aria-label="이전 날"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
         <div class="d" id="dateLabel">—</div>
-        <button id="next" class="chev" aria-label="다음 날"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+        <button id="next" class="chev" aria-label="다음 날"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
       </div>
     </div>
 
@@ -96,48 +90,48 @@
     <!-- 1. 영양 카드 -->
     <section class="label" aria-label="영양">
       <div class="lhead">
-        <h1>오늘 먹은 죄</h1>
+        <h1>영양</h1>
         <div class="fatbox">
-          <span>🔥 태운 지방(추정)</span>
+          <span>추정 감량</span>
           <b id="lostTotal">0.00<small>kg</small></b>
         </div>
       </div>
-      <div class="dtq" id="dtq" hidden>🔥 오늘 땀 좀 흘렸냐?</div>
+      <div class="dtq" id="dtq" hidden>오늘 운동했나요?</div>
       <div class="daytype" id="daytype" role="group" aria-label="날 유형">
-        <button type="button" data-dt="train">💪 오운완</button>
-        <button type="button" data-dt="rest">🛋️ 숨쉬기 운동</button>
+        <button type="button" data-dt="train">운동한 날</button>
+        <button type="button" data-dt="rest">쉬는 날</button>
       </div>
       <div class="kcalrow"><span class="lab">칼로리</span><span class="big" id="kcal">0<small> / 0 kcal</small></span></div>
       <div id="macros"></div>
       <div class="wrow">
-        <label for="weightIn">⚖️ 오늘 몸무게</label>
+        <label for="weightIn">체중</label>
         <span class="wi"><input id="weightIn" inputmode="decimal" placeholder="—" aria-label="오늘 체중(kg)"><span class="num">kg</span></span>
       </div>
       <div class="memorow">
-        <input id="memoIn" maxlength="120" placeholder="변명 한 줄 적기 (예: 회식이라 어쩔 수 없었음)" aria-label="오늘 메모">
+        <input id="memoIn" maxlength="120" placeholder="오늘 메모 (선택)" aria-label="오늘 메모">
       </div>
     </section>
 
     <!-- 2. 클럽 (경쟁 화면) -->
     <section class="sec" id="clubSec">
-      <h2>🐷 클럽 (눈치게임) <span class="num" id="clubSub"></span></h2>
+      <h2>클럽 <span class="num" id="clubSub"></span></h2>
       <div class="club-top">
         <button type="button" class="code-pill" id="copyCodeBtn" aria-label="초대 코드 복사">
           <span>초대 코드</span>
           <b id="clubCode">—</b>
-          <span style="font-size:12px">복사 📋</span>
+          <span style="font-size:12px;color:var(--muted)">복사</span>
         </button>
-        <button type="button" class="ghost" id="refreshClubBtn">새로고침 🔄</button>
+        <button type="button" class="ghost" id="refreshClubBtn">새로고침</button>
       </div>
       <div id="clubWinner" class="winner-card"></div>
       <div id="clubMembers" class="club-grid"></div>
       <div id="clubLeaderboard" class="lb-card"></div>
       <div class="cheer-card">
-        <h3>📣 한마디 꽂기</h3>
+        <h3>응원 한 줄</h3>
         <form id="cheerForm" class="cheer-form">
           <select id="cheerTo" aria-label="받는 사람"></select>
-          <input id="cheerText" maxlength="140" required placeholder="팩폭이나 응원 한 줄 (예: 야 닭가슴살 먹어)">
-          <button type="submit" class="primary" id="cheerBtn">발사 🚀</button>
+          <input id="cheerText" maxlength="140" required placeholder="응원 메시지를 남겨 보세요">
+          <button type="submit" class="primary" id="cheerBtn">보내기</button>
         </form>
         <div id="cheerList" class="cheer-list"></div>
       </div>
@@ -145,12 +139,12 @@
 
     <!-- 3. 식단 기록 -->
     <section class="sec" id="logSec">
-      <h2>🍽️ 입에 넣은 것들 <span class="num" id="countLine"></span></h2>
+      <h2>식단 기록 <span class="num" id="countLine"></span></h2>
       <div class="chips" id="mealChips" role="group" aria-label="끼니"></div>
       <div class="reco" id="reco">
         <button type="button" class="ghost recobtn" id="recoBtn">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/></svg>
-          <span>남은 칼로리로 뭐 먹지?</span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/></svg>
+          <span>남은 목표 기반 추천</span>
         </button>
         <div class="recolist" id="recoList"></div>
       </div>
@@ -189,32 +183,32 @@
 
     <!-- 4. 진행 상황 -->
     <section class="sec" id="progSec">
-      <h2>📉 인간 개조 현황 <span class="num" id="wSub"></span></h2>
+      <h2>진행 상황 <span class="num" id="wSub"></span></h2>
       <div class="wstats" id="wstats"></div>
       <div id="wchart"></div>
     </section>
 
     <!-- 5. 캘린더 -->
     <section class="sec" id="calSec">
-      <h2>📅 출석 도장판 <span class="num" id="calSum"></span></h2>
+      <h2>캘린더 <span class="num" id="calSum"></span></h2>
       <div class="calhead">
         <span class="m" id="calMonth"></span>
         <div class="nav">
-          <button type="button" id="calPrev" class="chev" aria-label="이전 달"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
-          <button type="button" id="calNext" class="chev" aria-label="다음 달"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+          <button type="button" id="calPrev" class="chev" aria-label="이전 달"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+          <button type="button" id="calNext" class="chev" aria-label="다음 달"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
         </div>
       </div>
       <div class="cal" id="cal"></div>
       <div class="legend">
-        <span><i style="background:var(--lime)"></i>오운완</span>
-        <span><i style="background:#FFB8DC"></i>숨쉬기</span>
-        <span><i style="background:var(--card);border-style:dashed"></i>미설정</span>
+        <span><i style="background:var(--good-bg);border-color:var(--good)"></i>운동</span>
+        <span><i style="background:var(--bad-bg);border-color:var(--bad)"></i>휴식</span>
+        <span><i style="background:var(--card);border-color:var(--muted);border-style:dashed"></i>미설정</span>
       </div>
     </section>
 
     <!-- 6. 표준 식단 & 주간 장보기 -->
     <section class="sec" id="stdSec" data-collapsed="1">
-      <h2>📋 국룰 식단표 <span class="num">김치 제외</span></h2>
+      <h2>표준 식단 <span class="num">김치 제외</span></h2>
       <div class="shop">
         <h4 class="shoph">운동한 날</h4>
         <div class="mrow"><span class="ml">운동 전 5:20</span><span>바나나 1개</span><b class="num">107</b></div>
