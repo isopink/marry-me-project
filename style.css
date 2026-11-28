@@ -160,11 +160,12 @@ button {
 .ai-actions.has-text .voice-btn {
   flex: 0 0 auto;
 }
-.fade-btn {
+.ai-actions .fade-btn {
   flex: 0 0 0px;
+  width: 0;
+  min-width: 0;
   max-width: 0;
-  padding-left: 0;
-  padding-right: 0;
+  padding: 0;
   margin-left: -8px;
   opacity: 0;
   overflow: hidden;
@@ -181,9 +182,9 @@ button {
 }
 .ai-actions.has-text .fade-btn {
   flex: 1 1 auto;
+  width: auto;
   max-width: 300px;
-  padding-left: 20px;
-  padding-right: 20px;
+  padding: 0 20px;
   margin-left: 0;
   opacity: 1;
   pointer-events: auto;
