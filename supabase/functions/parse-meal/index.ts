@@ -1,7 +1,10 @@
-// Marry Me — Supabase Edge Function: parse-meal
-// Accepts Korean natural-language text or voice audio (base64) and returns structured meal items via Gemini API.
-// Required Supabase Secret: GEMINI_API_KEY (from https://aistudio.google.com/apikey)
-// Optional Secrets: GEMINI_MODEL (default: gemini-2.5-flash), AI_DAILY_LIMIT (default: 30)
+// Marry Me - Supabase Edge Function: parse-meal
+// Accepts Korean natural-language text or voice audio (base64) and returns structured meal items.
+// Primary provider: OpenAI (OPENAI_API_KEY)
+// Optional Secrets:
+//   OPENAI_MODEL (default: gpt-4o-mini)
+//   OPENAI_TRANSCRIBE_MODEL (default: gpt-4o-mini-transcribe, fallback: whisper-1)
+//   AI_DAILY_LIMIT (default: 30)
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.4";
 
@@ -12,26 +15,8 @@ const CORS_HEADERS = {
 };
 
 const DAILY_LIMIT = Math.max(1, Number(Deno.env.get("AI_DAILY_LIMIT") || "30"));
-const PREFERRED_MODEL = (Deno.env.get("GEMINI_MODEL") || "").trim();
-const DEFAULT_MODEL = PREFERRED_MODEL || "gemini-3.8-flash";
-
-async function discoverFlashModels(apiKey: string): Promise<string[]> {
-  try {
-    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`);
-    if (!res.ok) return [];
-    const data = await res.json();
-    const list: Array<{ name?: string; supportedGenerationMethods?: string[] }> = Array.isArray(data?.models) ? data.models : [];
-    return list
-      .filter((m) => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes("generateContent"))
-      .map((m) => String(m.name || "").replace(/^models\//, ""))
-      .filter((name) => /flash/i.test(name) && !/image|tts|audio-only|vision/i.test(name))
-      .sort()
-      .reverse()
-      .slice(0, 3);
-  } catch {
-    return [];
-  }
-}
+const OPENAI_MODEL = (Deno.env.get("OPENAI_MODEL") || "gpt-4o-mini").trim();
+const OPENAI_TRANSCRIBE_MODEL = (Deno.env.get("OPENAI_TRANSCRIBE_MODEL") || "gpt-4o-mini-transcribe").trim();
 
 const rateMap = new Map<string, number>();
 
@@ -73,6 +58,91 @@ function extractJsonObject(raw: string): Record<string, unknown> | null {
   }
 }
 
+function base64ToBytes(b64: string): Uint8Array {
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) {
+    bytes[i] = bin.charCodeAt(i);
+  }
+  return bytes;
+}
+
+function extFromMime(mime: string): string {
+  const m = mime.toLowerCase();
+  if (m.includes("mp4") || m.includes("m4a") || m.includes("aac")) return "m4a";
+  if (m.includes("mpeg") || m.includes("mp3")) return "mp3";
+  if (m.includes("ogg") || m.includes("opus")) return "ogg";
+  if (m.includes("wav")) return "wav";
+  return "webm";
+}
+
+async function fetchWithTimeout(url: string, init: RequestInit, timeoutMs = 15000): Promise<Response> {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: ctrl.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function transcribeWithOpenAI(
+  apiKey: string,
+  audioBase64: string,
+  mimeType: string,
+): Promise<{ text?: string; error?: string; status?: number }> {
+  const bytes = base64ToBytes(audioBase64);
+  const ext = extFromMime(mimeType);
+  const models = Array.from(new Set([OPENAI_TRANSCRIBE_MODEL, "whisper-1"]));
+
+  let lastStatus = 502;
+  let lastMsg = "";
+
+  for (const model of models) {
+    const form = new FormData();
+    form.append("file", new Blob([bytes], { type: mimeType || "audio/webm" }), `voice.${ext}`);
+    form.append("model", model);
+    form.append("language", "ko");
+
+    try {
+      const res = await fetchWithTimeout(
+        "https://api.openai.com/v1/audio/transcriptions",
+        {
+          method: "POST",
+          headers: { Authorization: `Bearer ${apiKey}` },
+          body: form,
+        },
+        15000,
+      );
+
+      if (res.ok) {
+        const data = await res.json();
+        const transcript = String(data?.text || "").trim();
+        return { text: transcript };
+      }
+
+      lastStatus = res.status;
+      const errText = await res.text();
+      console.error(`OpenAI transcribe error (${model}, ${res.status}):`, errText);
+      try {
+        const ej = JSON.parse(errText);
+        lastMsg = String(ej?.error?.message || "");
+      } catch {
+        lastMsg = errText.slice(0, 140);
+      }
+
+      if (res.status === 401 || res.status === 403) break;
+      if (res.status === 429 && /insufficient_quota|billing/i.test(errText)) break;
+    } catch (err) {
+      console.error(`OpenAI transcribe fetch error (${model}):`, err);
+      lastStatus = 504;
+      lastMsg = err instanceof Error && err.name === "AbortError" ? "음성 인식 시간 초과" : String(err);
+    }
+  }
+
+  return { error: lastMsg, status: lastStatus };
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: CORS_HEADERS });
@@ -81,9 +151,9 @@ Deno.serve(async (req) => {
     return jsonRes({ error: "POST 요청만 지원합니다." }, 405);
   }
 
-  const geminiKey = (Deno.env.get("GEMINI_API_KEY") || "").trim();
-  if (!geminiKey) {
-    return jsonRes({ error: "서버에 GEMINI_API_KEY가 설정되지 않았어요." }, 500);
+  const openaiKey = (Deno.env.get("OPENAI_API_KEY") || "").trim();
+  if (!openaiKey) {
+    return jsonRes({ error: "서버에 OPENAI_API_KEY가 설정되지 않았어요." }, 500);
   }
 
   let payload: {
@@ -128,7 +198,7 @@ Deno.serve(async (req) => {
     return jsonRes({ error: `오늘 AI 기록 한도(${DAILY_LIMIT}회)를 모두 사용했어요.` }, 429);
   }
 
-  const text = String(payload.text || "").trim().slice(0, 500);
+  let text = String(payload.text || "").trim().slice(0, 500);
   const audioBase64 = String(payload.audioBase64 || "").trim();
   const mimeType = String(payload.mimeType || "audio/webm").split(";")[0].trim();
   const defaultMeal = ["b", "l", "d", "s"].includes(String(payload.defaultMeal))
@@ -141,6 +211,29 @@ Deno.serve(async (req) => {
   if (audioBase64.length > 4_000_000) {
     return jsonRes({ error: "음성 길이가 너무 길어요. 20초 이내로 짧게 말해 주세요." }, 400);
   }
+
+  // 1. Transcribe voice if audio is included
+  let spokenText = "";
+  if (audioBase64) {
+    const tr = await transcribeWithOpenAI(openaiKey, audioBase64, mimeType);
+    if (tr.error) {
+      if (tr.status === 401 || tr.status === 403) {
+        return jsonRes({ error: "OpenAI API 키를 확인해 주세요." }, 502);
+      }
+      if (tr.status === 429 && /insufficient_quota|billing/i.test(tr.error)) {
+        return jsonRes({ error: "OpenAI 크레딧이 부족해요. 결제 잔액을 확인해 주세요." }, 429);
+      }
+      return jsonRes({ error: "음성을 인식하지 못했어요. 다시 말해 주세요." }, 502);
+    }
+    spokenText = (tr.text || "").trim();
+    if (!spokenText && !text) {
+      return jsonRes({ error: "음성에서 내용을 듣지 못했어요. 조금 더 크게 말해 주세요." }, 422);
+    }
+  }
+
+  const combinedInput = spokenText && text
+    ? `${spokenText} (메모: ${text})`
+    : (spokenText || text);
 
   const foodsList = Array.isArray(payload.foods) ? payload.foods.slice(0, 30) : [];
   const foodsContext = foodsList.length
@@ -165,120 +258,69 @@ Deno.serve(async (req) => {
 2. 아래 "사용자 저장 음식"에 해당하는 음식이면 그 영양성분을 기준으로 수량에 맞게 계산하세요.
 3. 저장 목록에 없는 일반 한국 음식/간식/음료는 한국 1인분 기준 칼로리와 탄단지를 현실적으로 추정하세요.
 4. "반 그릇", "2팩", "1개" 같은 분량 표현을 label과 영양성분에 반영하세요.
-5. 음성이 없으면 transcript에 입력 텍스트를 그대로 넣으세요.
+5. transcript에는 사용자가 입력하거나 말한 한국어 문장을 깔끔하게 정리해서 넣으세요.
 
 사용자 저장 음식:
 ${foodsContext}`;
 
-  const parts: Array<Record<string, unknown>> = [];
-  if (audioBase64) {
-    parts.push({
-      inlineData: {
-        mimeType,
-        data: audioBase64,
-      },
-    });
-    parts.push({
-      text: text
-        ? `음성과 함께 전달된 메모: ${text}\n위 음성을 듣고 먹은 음식을 JSON으로 분석해 주세요.`
-        : "위 음성을 듣고 먹은 음식을 한국어 식단 JSON으로 분석해 주세요.",
-    });
-  } else {
-    parts.push({ text: `먹은 내용: ${text}` });
-  }
-
-  const baseGenConfig: Record<string, unknown> = {
-    temperature: 0.2,
-    maxOutputTokens: 1024,
-    responseMimeType: "application/json",
-  };
-
+  const modelQueue = Array.from(new Set([OPENAI_MODEL, "gpt-4o-mini", "gpt-4.1-mini"]));
   let lastStatus = 502;
   let lastReason = "";
-  const tried = new Set<string>();
-  const queue = [DEFAULT_MODEL];
-  let discovered = false;
+  let quotaError = false;
 
-  while (queue.length > 0) {
-    const model = queue.shift()!;
-    if (!model || tried.has(model)) continue;
-    tried.add(model);
-
-    const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(geminiKey)}`;
-    const makeBody = (disableThink: boolean) => ({
-      systemInstruction: { parts: [{ text: systemPrompt }] },
-      contents: [{ role: "user", parts }],
-      generationConfig: disableThink
-        ? { ...baseGenConfig, thinkingConfig: { thinkingBudget: 0 } }
-        : baseGenConfig,
-    });
-
-    const callOnce = async (disableThink: boolean) => {
-      const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), 12000);
-      try {
-        return await fetch(geminiUrl, {
-          method: "POST",
-          signal: ctrl.signal,
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(makeBody(disableThink)),
-        });
-      } finally {
-        clearTimeout(timer);
-      }
-    };
-
+  for (const model of modelQueue) {
     try {
-      let gRes = await callOnce(true);
-      if (!gRes.ok && gRes.status === 400) {
-        gRes = await callOnce(false);
-      }
+      const res = await fetchWithTimeout(
+        "https://api.openai.com/v1/chat/completions",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${openaiKey}`,
+          },
+          body: JSON.stringify({
+            model,
+            temperature: 0.2,
+            max_tokens: 1024,
+            response_format: { type: "json_object" },
+            messages: [
+              { role: "system", content: systemPrompt },
+              { role: "user", content: `먹은 내용: ${combinedInput}` },
+            ],
+          }),
+        },
+        15000,
+      );
 
-      if (!gRes.ok) {
-        lastStatus = gRes.status;
-        const errBody = await gRes.text();
-        console.error(`Gemini error (${model}, ${gRes.status}):`, errBody);
+      if (!res.ok) {
+        lastStatus = res.status;
+        const errBody = await res.text();
+        console.error(`OpenAI chat error (${model}, ${res.status}):`, errBody);
+        if (/insufficient_quota|billing/i.test(errBody)) quotaError = true;
         try {
           const ej = JSON.parse(errBody);
           lastReason = String(ej?.error?.message || "").slice(0, 140);
         } catch {
           lastReason = errBody.slice(0, 140);
         }
-        if (gRes.status === 404 && !discovered) {
-          discovered = true;
-          const liveModels = await discoverFlashModels(geminiKey);
-          for (const lm of liveModels) {
-            if (!tried.has(lm)) queue.push(lm);
-          }
+
+        if (res.status === 401 || res.status === 403 || quotaError) break;
+        if (res.status === 404 || res.status === 429 || res.status >= 500) {
+          await new Promise((r) => setTimeout(r, 400));
           continue;
-        }
-        if (gRes.status === 429 || gRes.status === 503) {
-          if (!discovered) {
-            discovered = true;
-            const liveModels = await discoverFlashModels(geminiKey);
-            // Prefer lighter, less crowded models first when the main one is busy
-            liveModels.sort((a, b) => Number(/lite/i.test(b)) - Number(/lite/i.test(a)));
-            for (const lm of liveModels) {
-              if (!tried.has(lm)) queue.push(lm);
-            }
-          }
-          if (queue.length > 0) {
-            await new Promise((r) => setTimeout(r, 600));
-            continue;
-          }
         }
         break;
       }
 
-      const gJson = await gRes.json();
-      const rawText = gJson?.candidates?.[0]?.content?.parts?.[0]?.text;
+      const oJson = await res.json();
+      const rawText = oJson?.choices?.[0]?.message?.content;
       if (!rawText) {
         return jsonRes({ error: "음식을 인식하지 못했어요. 조금 더 자세히 입력해 주세요." }, 422);
       }
 
       const parsed = extractJsonObject(rawText);
       if (!parsed) {
-        console.error("Unparseable JSON from Gemini:", rawText);
+        console.error("Unparseable JSON from OpenAI:", rawText);
         return jsonRes({ error: "분석 결과를 읽지 못했어요. 다시 시도해 주세요." }, 500);
       }
 
@@ -300,27 +342,30 @@ ${foodsContext}`;
       rateMap.set(rKey, used + 1);
 
       return jsonRes({
-        transcript: String(parsed.transcript || text || "").trim(),
+        transcript: String(parsed.transcript || combinedInput || "").trim(),
         items,
       });
     } catch (err) {
-      console.error(`parse-meal fetch error (${model}):`, err);
+      console.error(`parse-meal OpenAI fetch error (${model}):`, err);
       lastStatus = 504;
       lastReason = err instanceof Error && err.name === "AbortError"
-        ? "Gemini 응답 시간 초과"
+        ? "응답 시간이 초과되었어요"
         : (err instanceof Error ? err.message : String(err));
       break;
     }
   }
 
-  if (lastStatus === 400 || lastStatus === 403) {
-    return jsonRes({ error: `Gemini API 키 확인이 필요해요 (${lastStatus}: ${lastReason || "권한 오류"})` }, 502);
+  if (lastStatus === 401 || lastStatus === 403) {
+    return jsonRes({ error: "OpenAI API 키를 확인해 주세요. Supabase Secrets 설정이 필요해요." }, 502);
+  }
+  if (quotaError) {
+    return jsonRes({ error: "OpenAI 크레딧이 부족해요. OpenAI 결제 페이지에서 잔액을 확인해 주세요." }, 429);
   }
   if (lastStatus === 429) {
-    return jsonRes({ error: "Gemini 무료 호출 한도에 도달했어요. 1분 뒤 다시 시도해 주세요." }, 429);
+    return jsonRes({ error: "요청이 잠시 몰렸어요. 1분 뒤 다시 시도해 주세요." }, 429);
   }
-  if (lastStatus === 503) {
-    return jsonRes({ error: "지금 AI 서버에 요청이 몰려 있어요. 잠시 후 다시 눌러 주세요." }, 503);
+  if (lastStatus >= 500) {
+    return jsonRes({ error: "지금 AI 서버가 잠시 불안정해요. 잠시 후 다시 눌러 주세요." }, 503);
   }
   return jsonRes({ error: `AI 분석 오류 (${lastStatus}${lastReason ? `: ${lastReason}` : ""})` }, 502);
 });
