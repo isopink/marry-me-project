@@ -536,6 +536,8 @@ BEGIN
     v_total_to_lose := m.start_weight - m.goal_weight;
     IF v_total_to_lose > 0 THEN
       v_progress_pct := LEAST(100, GREATEST(0, ROUND(((m.start_weight - v_est_cur_w) / v_total_to_lose * 100.0)::numeric, 1)));
+    ELSIF v_total_to_lose < 0 THEN
+      v_progress_pct := LEAST(100, GREATEST(0, ROUND(((v_est_cur_w - m.start_weight) / ABS(v_total_to_lose) * 100.0)::numeric, 1)));
     ELSE
       v_progress_pct := 0;
     END IF;
@@ -571,6 +573,7 @@ BEGIN
         'est_current_weight', CASE WHEN v_can_see_weight THEN ROUND(v_est_cur_w::numeric, 1) ELSE NULL END,
         'est_lost_kg', v_est_lost_kg,
         'progress_pct', v_progress_pct,
+        'goal_mode', CASE WHEN m.goal_weight > m.start_weight THEN 'bulk' ELSE 'cut' END,
         'targets', COALESCE(m.settings->'targets', '{}'::jsonb),
         'tdee', COALESCE(m.settings->'tdee', '{}'::jsonb),
         'logs', v_logs

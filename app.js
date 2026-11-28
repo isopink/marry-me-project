@@ -184,11 +184,20 @@
     return out;
   }
 
-  /* ---------- BMR / TDEE / Calorie Target Auto-Calculation ---------- */
+  /* ---------- BMR / TDEE / Calorie Target Auto-Calculation (Cut & Bulk) ---------- */
+  function isBulkMember(m) {
+    if (!m) return false;
+    if (m.goal_mode === "bulk") return true;
+    const sw = Number(m.start_weight);
+    const gw = Number(m.goal_weight);
+    return Number.isFinite(sw) && Number.isFinite(gw) && gw > sw;
+  }
+
   function calcPlan({ sex, heightCm, startWeight, goalWeight, startDate, goalDate }) {
     const h = Number(heightCm) || 170;
     const sw = Number(startWeight) || 70;
     const gw = Number(goalWeight) || sw;
+    const isBulk = gw > sw;
     const age = 30; // standard default when age is not collected
     const bmr = sex === "female"
       ? (10 * sw + 6.25 * h - 5 * age - 161)
@@ -201,20 +210,25 @@
     const gDate = goalDate || shift(sDate, 90);
     const msDiff = new Date(gDate + "T00:00:00").getTime() - new Date(sDate + "T00:00:00").getTime();
     const days = Math.max(1, Math.round(msDiff / 86400000));
-    const weightDiff = sw - gw;
-    const rawDailyDeficit = weightDiff > 0 ? (weightDiff * KCAL_PER_KG) / days : 0;
-    const weeklyRateKg = weightDiff > 0 ? weightDiff / (days / 7) : 0;
+    const absDiff = Math.abs(sw - gw);
+    const rawDailyDelta = absDiff > 0 ? (absDiff * KCAL_PER_KG) / days : 0;
+    const weeklyRateKg = absDiff > 0 ? absDiff / (days / 7) : 0;
 
-    const maxDefRest = tdeeRest * 0.25;
-    const maxDefTrain = tdeeTrain * 0.25;
-    const deficitCapped = rawDailyDeficit > maxDefRest || rawDailyDeficit > maxDefTrain;
+    const maxDeltaRest = tdeeRest * 0.25;
+    const maxDeltaTrain = tdeeTrain * 0.25;
+    const deficitCapped = rawDailyDelta > maxDeltaRest || rawDailyDelta > maxDeltaTrain;
     const fastPace = weeklyRateKg > 1.0;
 
-    const restKcal = Math.max(1200, Math.round(tdeeRest - Math.min(rawDailyDeficit, maxDefRest)));
-    const trainKcal = Math.max(1300, Math.round(tdeeTrain - Math.min(rawDailyDeficit, maxDefTrain)));
+    const restKcal = isBulk
+      ? Math.round(tdeeRest + Math.min(rawDailyDelta, maxDeltaRest))
+      : Math.max(1200, Math.round(tdeeRest - Math.min(rawDailyDelta, maxDeltaRest)));
+    const trainKcal = isBulk
+      ? Math.round(tdeeTrain + Math.min(rawDailyDelta, maxDeltaTrain))
+      : Math.max(1300, Math.round(tdeeTrain - Math.min(rawDailyDelta, maxDeltaTrain)));
 
     const buildMacros = (kcal) => {
-      const p = Math.min(Math.round((kcal * 0.35) / 4), Math.max(60, Math.round(gw * 1.8)));
+      const pTarget = isBulk ? Math.round(sw * 2.0) : Math.round(gw * 1.8);
+      const p = Math.min(Math.round((kcal * 0.35) / 4), Math.max(60, pTarget));
       const f = Math.max(35, Math.round((kcal * 0.25) / 9));
       const c = Math.max(50, Math.round((kcal - p * 4 - f * 9) / 4));
       return { kcal, p, c, f };
@@ -222,19 +236,28 @@
 
     const warnings = [];
     if (deficitCapped) {
-      warnings.push("하루 필요 감량 결손이 TDEE의 25%를 넘어 안전을 위해 25%로 제한했어요.");
+      warnings.push(
+        isBulk
+          ? "하루 필요 증량 칼로리가 TDEE의 25%를 넘어 깔끔한 벌크업을 위해 25%로 제한했어요."
+          : "하루 필요 감량 결손이 TDEE의 25%를 넘어 안전을 위해 25%로 제한했어요."
+      );
     }
     if (fastPace) {
-      warnings.push(`목표 기한 대비 필요 감량 속도가 주당 ${r2(weeklyRateKg)}kg으로 1kg을 초과해요. 기한을 늘리거나 목표를 조정하는 걸 권장해요.`);
+      warnings.push(
+        isBulk
+          ? `목표 기한 대비 필요 증량 속도가 주당 ${r2(weeklyRateKg)}kg으로 1kg을 초과해요. 기한을 늘리거나 목표를 조정하는 걸 권장해요.`
+          : `목표 기한 대비 필요 감량 속도가 주당 ${r2(weeklyRateKg)}kg으로 1kg을 초과해요. 기한을 늘리거나 목표를 조정하는 걸 권장해요.`
+      );
     }
 
     return {
+      isBulk,
       bmr: Math.round(bmr),
       tdee: { train: tdeeTrain, rest: tdeeRest },
       targets: { train: buildMacros(trainKcal), rest: buildMacros(restKcal) },
       days,
       weeklyRateKg: r2(weeklyRateKg),
-      rawDailyDeficit: Math.round(rawDailyDeficit),
+      rawDailyDeficit: Math.round(rawDailyDelta),
       deficitCapped,
       fastPace,
       warnings,
@@ -332,6 +355,7 @@
 
     const startW = Number(S.member?.start_weight) || 80;
     const goalW = Number(S.member?.goal_weight) || 70;
+    const isBulk = goalW > startW;
     const lastW = weighIns.length ? weighIns[weighIns.length - 1] : null;
     const anchor = lastW || { date: "", w: startW };
 
@@ -339,15 +363,18 @@
     defMap.forEach((v, d) => { if (d > anchor.date) afterDef += v; });
     const estCurW = r1(anchor.w - afterDef / KCAL_PER_KG);
     const lostFromStart = r1(startW - estCurW);
-    const totalToLose = startW - goalW;
-    const pct = totalToLose > 0 ? Math.max(0, Math.min(100, (lostFromStart / totalToLose) * 100)) : 0;
+    const totalGoalDiff = Math.abs(startW - goalW);
+    const progressDiff = isBulk ? (estCurW - startW) : (startW - estCurW);
+    const pct = totalGoalDiff > 0 ? Math.max(0, Math.min(100, (progressDiff / totalGoalDiff) * 100)) : 0;
+    const remainKg = isBulk ? r1(Math.max(0, goalW - estCurW)) : r1(Math.max(0, estCurW - goalW));
 
     return {
+      isBulk,
       estLostKg,
       estCurW,
       isEst: afterDef !== 0,
       lostFromStart,
-      remainKg: r1(Math.max(0, estCurW - goalW)),
+      remainKg,
       pct,
       weighIns,
     };
@@ -655,6 +682,7 @@
       train: { ...DEFAULT_TARGETS.train, ...(member.targets?.train || {}) },
       rest: { ...DEFAULT_TARGETS.rest, ...(member.targets?.rest || {}) },
     };
+    const bulk = isBulkMember(member);
     let weekDef = 0;
     let loggedDays = 0;
     let compliantDays = 0;
@@ -666,13 +694,15 @@
       loggedDays++;
       const kcal = Number(l.totals?.kcal ?? sum(items).kcal);
       const dt = l.day_type === "rest" ? "rest" : "train";
-      if (kcal <= targets[dt].kcal * 1.05) compliantDays++;
+      if (bulk ? (kcal >= targets[dt].kcal * 0.95) : (kcal <= targets[dt].kcal * 1.05)) compliantDays++;
       if (l.date < todayStr) {
         weekDef += (dt === "rest" ? tdee.rest : tdee.train) - kcal;
       }
     }
+    const weekLostKg = r2(weekDef / KCAL_PER_KG);
     return {
-      weekLostKg: r2(weekDef / KCAL_PER_KG),
+      weekLostKg,
+      weekGoalKg: bulk ? r2(-weekLostKg) : weekLostKg,
       compliantDays,
       loggedDays,
     };
@@ -717,18 +747,25 @@
     }
 
     // Calories & macros
+    const bulk = isBulkMember(S.member);
     const kcalPct = T.kcal ? Math.min(100, (t.kcal / T.kcal) * 100) : 0;
     const kcalDiff = Math.round(T.kcal - t.kcal);
-    const kcalOver = T.kcal > 0 && t.kcal > T.kcal;
+    const kcalOver = !bulk && T.kcal > 0 && t.kcal > T.kcal;
 
     $("kcal").innerHTML = `${fmt(t.kcal)}<small> / ${fmt(T.kcal)} kcal</small>`;
     const remEl = $("kcalRemain");
     if (remEl) {
-      remEl.textContent = kcalOver
-        ? `${fmt(Math.abs(kcalDiff))} kcal 초과`
-        : kcalDiff === 0
-          ? "오늘 목표 달성!"
-          : `${fmt(kcalDiff)} kcal 남음`;
+      if (bulk) {
+        remEl.textContent = kcalDiff > 0
+          ? `${fmt(kcalDiff)} kcal 더 먹기`
+          : "오늘 목표 달성!";
+      } else {
+        remEl.textContent = kcalOver
+          ? `${fmt(Math.abs(kcalDiff))} kcal 초과`
+          : kcalDiff === 0
+            ? "오늘 목표 달성!"
+            : `${fmt(kcalDiff)} kcal 남음`;
+      }
       remEl.classList.toggle("is-over", kcalOver);
     }
     const barEl = $("kcalBar");
@@ -809,13 +846,16 @@
   function renderProgress() {
     const wp = computeWeightProgress();
     const el = $("lostTotal");
+    if ($("lossPillLabel")) $("lossPillLabel").textContent = wp.isBulk ? "증량" : "감량";
+    // estLostKg > 0 means weight lost (−), estLostKg < 0 means weight gained (+)
     el.innerHTML = `${wp.estLostKg < -0.005 ? "+" : wp.estLostKg > 0.005 ? "−" : ""}${Math.abs(wp.estLostKg).toFixed(2)}<small>kg</small>`;
-    el.style.color = wp.estLostKg < -0.005 ? "var(--red)" : "";
+    const wrongWay = wp.isBulk ? (wp.estLostKg > 0.005) : (wp.estLostKg < -0.005);
+    el.style.color = wrongWay ? "var(--red)" : "";
 
     $("wSub").textContent = wp.weighIns.length ? `기록 ${wp.weighIns.length}회` : `목표 ${S.member.goal_weight}kg`;
     $("wstats").innerHTML = `
       <div><span>현재${wp.isEst ? " (추정)" : ""}</span><b>${wp.estCurW}<small> kg</small></b></div>
-      <div><span>총 감량</span><b>${(wp.lostFromStart > 0 ? "−" : wp.lostFromStart < 0 ? "+" : "") + Math.abs(wp.lostFromStart)}<small> kg</small></b></div>
+      <div><span>${wp.isBulk ? "총 증량" : "총 감량"}</span><b>${(wp.lostFromStart > 0 ? "−" : wp.lostFromStart < 0 ? "+" : "") + Math.abs(wp.lostFromStart)}<small> kg</small></b></div>
       <div><span>목표까지</span><b>${wp.remainKg}<small> kg</small></b></div>
       <div><span>달성률</span><b>${wp.pct < 10 ? r1(wp.pct) : Math.round(wp.pct)}<small> %</small></b></div>
     `;
@@ -937,12 +977,12 @@
       `;
     }).join("") || `<div class="empty">아직 참여 멤버가 없어요</div>`;
 
-    // Weekly Leaderboard (minimalist)
+    // Weekly Leaderboard (minimalist, fair for both cut & bulk)
     const weekStats = members.map((m) => ({
       member: m,
       ...calcWeeklyStats(m, todayStr),
       streak: calcStreak(m.logs, todayStr),
-    })).sort((a, b) => (b.weekLostKg - a.weekLostKg) || (b.compliantDays - a.compliantDays) || (b.loggedDays - a.loggedDays));
+    })).sort((a, b) => (b.weekGoalKg - a.weekGoalKg) || (b.compliantDays - a.compliantDays) || (b.loggedDays - a.loggedDays));
 
     if ($("lbSub")) $("lbSub").textContent = `${S.group.name ? S.group.name + " " : ""}${members.length}명 순위`;
 
@@ -1464,7 +1504,7 @@
     });
     $("signupPreview").hidden = false;
     $("signupPreview").innerHTML = `
-      <div>기초대사량(BMR) 약 <b>${fmt(plan.bmr)} kcal</b>, 남은 기간 <b>${plan.days}일</b></div>
+      <div><b>${plan.isBulk ? "벌크업 플랜" : "감량 플랜"}</b> (BMR 약 ${fmt(plan.bmr)} kcal, ${plan.days}일)</div>
       <div>운동한 날 목표: <b>${fmt(plan.targets.train.kcal)} kcal</b> (단 ${plan.targets.train.p}g / 탄 ${plan.targets.train.c}g / 지 ${plan.targets.train.f}g)</div>
       <div>쉬는 날 목표: <b>${fmt(plan.targets.rest.kcal)} kcal</b> (단 ${plan.targets.rest.p}g / 탄 ${plan.targets.rest.c}g / 지 ${plan.targets.rest.f}g)</div>
     `;
