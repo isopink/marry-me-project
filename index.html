@@ -213,9 +213,8 @@
 
       <div id="banner" class="banner" hidden></div>
 
-      <!-- ==================== TAB 1: 홈 (오늘 요약) ==================== -->
+      <!-- ==================== TAB 1: 홈 (오늘 요약 + 식단 기록) ==================== -->
       <div class="tab-panel" data-tabpanel="home">
-        <div id="planWarnBanner" class="warn-box" hidden></div>
         <!-- Hero Nutrition Card -->
         <section class="card hero-card anim-in" aria-label="오늘 영양">
           <div class="hero-top">
@@ -231,65 +230,20 @@
 
           <div class="kcal-track" aria-hidden="true"><i id="kcalBar" style="width:0%"></i></div>
 
-          <div class="dtq" id="dtq" hidden>오늘 운동하셨나요?</div>
-          <div class="daytype" id="daytype" role="group" aria-label="오늘 일정">
-            <button type="button" data-dt="train">운동한 날</button>
-            <button type="button" data-dt="rest">쉬는 날</button>
-          </div>
-
           <div class="macro-list" id="macros"></div>
-        </section>
 
-        <!-- Quick Meal Summary Card -->
-        <section class="card summary-card anim-in">
-          <div class="card-head">
-            <h3>오늘 먹은 식단</h3>
-          </div>
-          <div id="homeMealSummary"></div>
-          <button type="button" class="primary full" data-tab="diet" style="margin-top:6px">식단 기록하기</button>
-        </section>
-
-        <!-- Weight & Memo Card -->
-        <section class="card checkin-card anim-in">
-          <div class="card-head">
-            <h3>오늘 체크인</h3>
-          </div>
-          <div class="wrow">
-            <label for="weightIn">체중</label>
-            <span class="wi">
-              <input id="weightIn" inputmode="decimal" aria-label="오늘 체중(kg)">
-              <span class="unit">kg</span>
-            </span>
-          </div>
-          <div class="memorow">
-            <label for="memoIn" style="display:block;font-size:13px;font-weight:600;color:var(--muted);margin-bottom:6px">메모</label>
-            <input id="memoIn" maxlength="120" aria-label="오늘 메모">
+          <div class="hero-foot">
+            <button type="button" class="workout-toggle" id="workoutToggle" aria-pressed="false">
+              <span class="wt-dot" aria-hidden="true"></span>
+              <span id="workoutToggleText">오늘 운동했어요</span>
+            </button>
           </div>
         </section>
-      </div>
-
-      <!-- ==================== TAB 2: 식단 기록 ==================== -->
-      <div class="tab-panel" data-tabpanel="diet" hidden>
-        <!-- Compact Calorie Progress Bar -->
-        <div class="card mini-cal-card">
-          <div class="mini-cal-row">
-            <span class="mini-cal-label">오늘 섭취</span>
-            <span class="mini-cal-val num" id="dietKcalMini">0 / 0 kcal</span>
-          </div>
-          <div class="kcal-track sm" aria-hidden="true"><i id="dietKcalBar" style="width:0%"></i></div>
-          <div class="mini-dt" id="dietDtPrompt" hidden>
-            <span>오늘 운동 여부</span>
-            <div class="mini-dt-btns">
-              <button type="button" class="pill-btn" data-dt="train">운동한 날</button>
-              <button type="button" class="pill-btn" data-dt="rest">쉬는 날</button>
-            </div>
-          </div>
-        </div>
 
         <!-- AI Natural-Language / Voice Meal Input Card -->
-        <section class="card ai-card" aria-label="기록">
+        <section class="card ai-card anim-in" aria-label="식단 기록">
           <div class="card-head">
-            <h3>기록</h3>
+            <h3>식단 기록</h3>
           </div>
           <div class="ai-input-wrap">
             <textarea id="aiMealInput" rows="2" maxlength="300" aria-label="식단 입력"></textarea>
@@ -307,102 +261,68 @@
             </div>
           </div>
           <div class="ai-preview" id="aiPreview" hidden></div>
-        </section>
 
-        <!-- Quick Food Picker Card -->
-        <section class="card sec-card" id="logSec">
-          <div class="card-head">
-            <h3>빠른 추가</h3>
-            <span class="head-sub num" id="countLine"></span>
-          </div>
-
-          <div class="meal-seg" id="mealChips" role="group" aria-label="끼니"></div>
-
-          <div class="food-grid" id="foodChips" role="group" aria-label="내 음식"></div>
-
-          <div class="adder-box" id="adder" hidden>
-            <div class="preview num" id="preview"></div>
-            <div class="qtyrow">
-              <div class="step">
-                <button type="button" id="qMinus" aria-label="줄이기">−</button>
-                <input id="qty" inputmode="decimal" value="1" aria-label="수량">
-                <button type="button" id="qPlus" aria-label="늘리기">+</button>
-              </div>
-              <button type="button" class="primary grow" id="addFood">추가하기</button>
+          <details id="quickAdd" class="mini-acc">
+            <summary>
+              <span>직접 입력</span>
+              <svg class="ic chev-acc" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+            </summary>
+            <div class="mini-acc-body">
+              <form class="form" id="customForm">
+                <label class="wide">음식 이름<input id="cName" required></label>
+                <label>칼로리<input id="cKcal" inputmode="decimal" required></label>
+                <label>단백질 g<input id="cP" inputmode="decimal"></label>
+                <label>탄수 g<input id="cC" inputmode="decimal"></label>
+                <label>지방 g<input id="cF" inputmode="decimal"></label>
+                <label class="wide">분량<input id="cUnit" value="1인분"></label>
+                <div class="actions"><button class="primary full" type="submit">기록하기</button></div>
+              </form>
             </div>
-          </div>
-
-          <!-- Rule-based Recommendation -->
-          <div class="reco" id="reco">
-            <button type="button" class="tinted full recobtn" id="recoBtn">
-              <svg class="ic ic-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
-              <span>남은 칼로리 추천</span>
-            </button>
-            <div class="recolist" id="recoList"></div>
-          </div>
+          </details>
         </section>
 
-        <!-- Direct Custom Input Accordion -->
-        <details id="quickAdd" class="card accordion-card">
-          <summary>
-            <span>직접 입력</span>
-            <svg class="ic chev-acc" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
-          </summary>
-          <div class="accordion-body">
-            <form class="form" id="customForm">
-              <label class="wide">음식 이름<input id="cName" required></label>
-              <label>칼로리<input id="cKcal" inputmode="decimal" required></label>
-              <label>단백질 g<input id="cP" inputmode="decimal"></label>
-              <label>탄수 g<input id="cC" inputmode="decimal"></label>
-              <label>지방 g<input id="cF" inputmode="decimal"></label>
-              <label class="half">분량<input id="cUnit" value="1인분"></label>
-              <label class="check half"><input type="checkbox" id="cSave"> 내 음식에 저장</label>
-              <div class="actions"><button class="primary full" type="submit">기록하기</button></div>
-            </form>
-          </div>
-        </details>
-
-        <!-- Meal Diary List -->
-        <section class="card diary-card">
+        <!-- Today's Meal Diary List -->
+        <section class="card diary-card anim-in">
           <div class="card-head">
-            <h3>기록된 식단</h3>
+            <h3>오늘 먹은 식단</h3>
           </div>
           <div id="meals"></div>
         </section>
+
+        <!-- Compact Weight & Memo Check-in -->
+        <section class="card checkin-card anim-in">
+          <div class="card-head">
+            <h3>오늘 체중</h3>
+          </div>
+          <div class="wrow">
+            <label for="weightIn">체중</label>
+            <span class="wi">
+              <input id="weightIn" inputmode="decimal" aria-label="오늘 체중(kg)">
+              <span class="unit">kg</span>
+            </span>
+          </div>
+          <div class="memorow">
+            <label for="memoIn" style="display:block;font-size:13px;font-weight:600;color:var(--muted);margin-bottom:6px">메모</label>
+            <input id="memoIn" maxlength="120" aria-label="오늘 메모">
+          </div>
+        </section>
       </div>
 
-      <!-- ==================== TAB 3: 클럽 ==================== -->
+      <!-- ==================== TAB 2: 클럽 ==================== -->
       <div class="tab-panel" data-tabpanel="club" hidden>
         <section class="tab-stack" id="clubSec">
-          <!-- Club Info & Invite Card -->
+          <!-- Compact Club Header -->
           <div class="card club-header-card">
             <div class="club-title-row">
               <div>
                 <h2 class="page-title">우리 클럽</h2>
                 <div class="club-sub" id="clubSub">불러오는 중...</div>
               </div>
-              <button type="button" class="icon-btn soft" id="refreshClubBtn" aria-label="새로고침">
-                <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/><path d="M21 3v5h-5"/></svg>
-              </button>
-            </div>
-            <button type="button" class="code-pill full" id="copyCodeBtn" aria-label="초대 링크 복사">
-              <span>친구 초대 링크 복사</span>
-              <span class="code-right">
-                <b class="num" id="clubCode">—</b>
-                <svg class="ic ic-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
-              </span>
-            </button>
-            <button type="button" class="ghost full" id="toggleJoinClubBtn">참여 코드로 다른 클럽 합류하기</button>
-            <div class="reveal-wrap" id="joinClubWrap">
-              <div class="reveal-inner">
-                <form id="joinClubForm" class="form" style="padding-top:6px">
-                  <label class="wide">참여 코드<input id="jc_code" required autocomplete="off" autocapitalize="characters"></label>
-                  <div class="wide" style="font-size:12px;color:var(--muted)">지금까지 기록한 식단과 체중은 그대로 옮겨져요</div>
-                  <div class="actions">
-                    <button type="button" class="ghost" id="cancelJoinClubBtn">취소</button>
-                    <button type="submit" class="primary grow" id="joinClubSubmit">클럽 합류하기</button>
-                  </div>
-                </form>
+              <div class="club-head-actions">
+                <button type="button" class="pill-action" id="copyCodeBtn" aria-label="초대 링크 복사">초대</button>
+                <button type="button" class="icon-btn soft" id="refreshClubBtn" aria-label="새로고침">
+                  <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/><path d="M21 3v5h-5"/></svg>
+                </button>
               </div>
             </div>
           </div>
@@ -502,59 +422,17 @@
               <span><i style="background:var(--fill);border-color:var(--faint);border-style:dashed"></i>기록됨</span>
             </div>
           </div>
-
-          <!-- Standard Meal Plan & Grocery List Accordion -->
-          <details class="card accordion-card" id="stdSec">
-            <summary>
-              <span>표준 식단 및 주간 장보기</span>
-              <svg class="ic chev-acc" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
-            </summary>
-            <div class="accordion-body">
-              <div class="shop">
-                <h4 class="shoph">운동한 날 (김치 제외)</h4>
-                <div class="mrow"><span class="ml">운동 전</span><span>바나나 1개</span><b class="num">107</b></div>
-                <div class="mrow"><span class="ml">아침</span><span>집 밥 140g, 닭가슴살 1팩, 프로틴 1스쿱</span><b class="num">442</b></div>
-                <div class="mrow"><span class="ml">점심</span><span>햇반 1개, 닭가슴살 2팩</span><b class="num">577</b></div>
-                <div class="mrow"><span class="ml">오후 간식</span><span>계란 2개, 요거트 1개, 바나나 1개</span><b class="num">312</b></div>
-                <div class="mrow"><span class="ml">저녁</span><span>계란 2개, 요거트 1개, 아몬드 50g</span><b class="num">495</b></div>
-                <div class="mtot num">1,933 kcal / 단 171 탄 189 지 59</div>
-
-                <h4 class="shoph">쉬는 날</h4>
-                <div class="mrow"><span class="ml">아침</span><span>닭가슴살 1팩, 계란 2개</span><b class="num">280</b></div>
-                <div class="mrow"><span class="ml">점심</span><span>햇반 1개, 닭가슴살 2팩</span><b class="num">577</b></div>
-                <div class="mrow"><span class="ml">간식</span><span>요거트 2개, 프로틴 1스쿱, 아몬드 25g</span><b class="num">370</b></div>
-                <div class="mrow"><span class="ml">저녁</span><span>계란 2개, 아몬드 20g</span><b class="num">260</b></div>
-                <div class="mtot num">1,487 kcal / 단 163 탄 90 지 54</div>
-
-                <h4 class="shoph">주간 장보기 (운동 6일, 휴식 1일)</h4>
-                <div class="shoprow"><span>닭가슴살</span><b class="num">21팩</b></div>
-                <div class="shoprow"><span>계란</span><b class="num">28개</b></div>
-                <div class="shoprow"><span>요거트 (90g)</span><b class="num">14개</b></div>
-                <div class="shoprow"><span>바나나</span><b class="num">12개</b></div>
-                <div class="shoprow"><span>햇반 210g</span><b class="num">7개</b></div>
-                <p class="shopnote">운동한 날: 햇반 1, 닭가슴살 3, 계란 4, 요거트 2, 바나나 2<br>쉬는 날: 햇반 1, 닭가슴살 3, 계란 4, 요거트 2</p>
-              </div>
-            </div>
-          </details>
         </section>
       </div>
     </main>
 
-    <!-- Bottom Tab Navigation Bar -->
+    <!-- Bottom Tab Navigation Bar (4 clean tabs) -->
     <nav class="bottom-nav" id="bottomNav" aria-label="하단 메뉴">
       <button type="button" class="tab-btn" data-tab="home" aria-current="page">
         <svg class="tab-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M3 10.5L12 3l9 7.5V20a1.5 1.5 0 0 1-1.5 1.5h-4.5v-6h-6v6H4.5A1.5 1.5 0 0 1 3 20v-9.5z"/>
         </svg>
         <span>홈</span>
-      </button>
-      <button type="button" class="tab-btn" data-tab="diet">
-        <svg class="tab-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M4 11h16a8 8 0 0 1-16 0z"/>
-          <path d="M7 11V7a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v4"/>
-          <path d="M9 20h6"/>
-        </svg>
-        <span>식단</span>
       </button>
       <button type="button" class="tab-btn" data-tab="club">
         <svg class="tab-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -596,51 +474,70 @@
         <button type="button" class="x" id="closeSettings" aria-label="설정 닫기">×</button>
       </div>
       <form class="form" id="targetForm">
-        <h4>프로필 및 목표</h4>
-        <label class="half">성별
-          <select id="p_sex">
-            <option value="male">남성</option>
-            <option value="female">여성</option>
-          </select>
-        </label>
-        <label class="half">키 cm<input id="p_height" inputmode="decimal"></label>
-        <label class="half">시작 체중 kg<input id="w_start" inputmode="decimal"></label>
+        <h4>내 목표</h4>
         <label class="half">목표 체중 kg<input id="w_goal" inputmode="decimal"></label>
-        <label class="half">시작일<input id="p_start_date" type="date"></label>
         <label class="half">목표 기한<input id="p_goal_date" type="date"></label>
         <label class="check wide"><input type="checkbox" id="p_show_weight"> 내 체중 숫자 공개하기</label>
-        <div class="wide"><button type="button" class="tinted full" id="recalcBtn">신체와 기한으로 칼로리 자동 계산</button></div>
-        <div id="settingsWarn" class="wide warn-box" hidden></div>
 
-        <h4>하루 소모 칼로리 (TDEE)</h4>
-        <label class="half">운동한 날 kcal<input id="tdee_train" inputmode="decimal"></label>
-        <label class="half">쉬는 날 kcal<input id="tdee_rest" inputmode="decimal"></label>
+        <details class="wide settings-acc">
+          <summary>
+            <span>세부 목표 및 신체 정보</span>
+            <svg class="ic chev-acc" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+          </summary>
+          <div class="settings-acc-body form">
+            <label class="half">성별
+              <select id="p_sex">
+                <option value="male">남성</option>
+                <option value="female">여성</option>
+              </select>
+            </label>
+            <label class="half">키 cm<input id="p_height" inputmode="decimal"></label>
+            <label class="half">시작 체중 kg<input id="w_start" inputmode="decimal"></label>
+            <label class="half">시작일<input id="p_start_date" type="date"></label>
+            <div class="wide"><button type="button" class="tinted full" id="recalcBtn">신체와 기한으로 칼로리 자동 계산</button></div>
+            <div id="settingsWarn" class="wide warn-box" hidden></div>
 
-        <h4>운동한 날 목표</h4>
-        <label>칼로리<input id="train_kcal" inputmode="decimal"></label>
-        <label>단백질 g<input id="train_p" inputmode="decimal"></label>
-        <label>탄수 g<input id="train_c" inputmode="decimal"></label>
-        <label>지방 g<input id="train_f" inputmode="decimal"></label>
+            <h4>하루 소모 칼로리 (TDEE)</h4>
+            <label class="half">운동한 날 kcal<input id="tdee_train" inputmode="decimal"></label>
+            <label class="half">쉬는 날 kcal<input id="tdee_rest" inputmode="decimal"></label>
 
-        <h4>쉬는 날 목표</h4>
-        <label>칼로리<input id="rest_kcal" inputmode="decimal"></label>
-        <label>단백질 g<input id="rest_p" inputmode="decimal"></label>
-        <label>탄수 g<input id="rest_c" inputmode="decimal"></label>
-        <label>지방 g<input id="rest_f" inputmode="decimal"></label>
+            <h4>운동한 날 목표</h4>
+            <label>칼로리<input id="train_kcal" inputmode="decimal"></label>
+            <label>단백질 g<input id="train_p" inputmode="decimal"></label>
+            <label>탄수 g<input id="train_c" inputmode="decimal"></label>
+            <label>지방 g<input id="train_f" inputmode="decimal"></label>
+
+            <h4>쉬는 날 목표</h4>
+            <label>칼로리<input id="rest_kcal" inputmode="decimal"></label>
+            <label>단백질 g<input id="rest_p" inputmode="decimal"></label>
+            <label>탄수 g<input id="rest_c" inputmode="decimal"></label>
+            <label>지방 g<input id="rest_f" inputmode="decimal"></label>
+          </div>
+        </details>
 
         <div class="actions"><button class="primary full" type="submit" id="saveSettingsBtn">설정 저장</button></div>
       </form>
-
-      <div class="sheet-sec">
-        <h4>내 음식 목록</h4>
-        <div class="flist" id="flist"></div>
-      </div>
 
       <div class="sheet-sec">
         <h4>내 클럽</h4>
         <div class="account-info" id="accountInfo"></div>
         <div class="sheet-btn-row">
           <button type="button" class="ghost grow" id="settingsCopyCode">초대 링크 복사</button>
+          <button type="button" class="ghost grow" id="toggleJoinClubBtn">다른 클럽 합류</button>
+        </div>
+        <div class="reveal-wrap" id="joinClubWrap">
+          <div class="reveal-inner">
+            <form id="joinClubForm" class="form" style="padding-top:10px">
+              <label class="wide">참여 코드<input id="jc_code" required autocomplete="off" autocapitalize="characters"></label>
+              <div class="wide" style="font-size:12px;color:var(--muted)">지금까지 기록한 식단과 체중은 그대로 옮겨져요</div>
+              <div class="actions">
+                <button type="button" class="ghost" id="cancelJoinClubBtn">취소</button>
+                <button type="submit" class="primary grow" id="joinClubSubmit">클럽 합류하기</button>
+              </div>
+            </form>
+          </div>
+        </div>
+        <div class="sheet-btn-row" style="margin-top:8px">
           <button type="button" class="ghost grow" id="logoutBtn">로그아웃</button>
         </div>
         <button type="button" class="text-danger-btn" id="toggleDeleteBtn">회원 탈퇴</button>

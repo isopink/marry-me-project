@@ -542,7 +542,7 @@ button.brand:active {
   max-width: 440px;
   z-index: 150;
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   background: rgba(255, 255, 255, 0.95);
   -webkit-backdrop-filter: blur(20px);
   backdrop-filter: blur(20px);
@@ -2735,4 +2735,113 @@ button.brand:active {
 .toast.is-shown {
   opacity: 1;
   transform: translate(-50%, 0);
+}
+
+/* ---------- Simplified Panopticon Controls ---------- */
+.hero-foot {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--divider);
+  display: flex;
+  justify-content: flex-end;
+}
+.workout-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: var(--fill);
+  color: var(--sub);
+  font-size: 13px;
+  font-weight: 700;
+  transition: background 0.18s ease, color 0.18s ease, transform 0.12s ease;
+}
+.workout-toggle:active {
+  transform: scale(0.96);
+}
+.workout-toggle .wt-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #D4D4D8;
+  transition: background 0.18s ease;
+}
+.workout-toggle[aria-pressed="true"] {
+  background: var(--red-soft);
+  color: var(--red);
+}
+.workout-toggle[aria-pressed="true"] .wt-dot {
+  background: var(--red);
+}
+
+.mini-acc {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--divider);
+}
+.mini-acc > summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+  cursor: pointer;
+  padding: 2px 0;
+}
+.mini-acc > summary::-webkit-details-marker {
+  display: none;
+}
+.mini-acc[open] .chev-acc {
+  transform: rotate(180deg);
+}
+.mini-acc-body {
+  padding-top: 12px;
+}
+
+.club-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pill-action {
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: #FFFFFF;
+  font-size: 13px;
+  font-weight: 700;
+  transition: opacity 0.14s ease, transform 0.12s ease;
+}
+.pill-action:active {
+  opacity: 0.8;
+  transform: scale(0.96);
+}
+
+.settings-acc {
+  border: 1px solid var(--divider);
+  border-radius: 16px;
+  padding: 12px 14px;
+  background: var(--bg);
+}
+.settings-acc > summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink);
+  cursor: pointer;
+}
+.settings-acc > summary::-webkit-details-marker {
+  display: none;
+}
+.settings-acc[open] .chev-acc {
+  transform: rotate(180deg);
+}
+.settings-acc-body {
+  padding-top: 14px;
 }

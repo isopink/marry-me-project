@@ -707,28 +707,14 @@
     if ($("userBadge")) $("userBadge").textContent = nickOf(S.member);
     $("dateLabel").textContent = prettyDate(S.date);
 
-    // Plan warning check
-    const plan = calcPlan({
-      sex: S.member.sex,
-      heightCm: S.member.height_cm,
-      startWeight: S.member.start_weight,
-      goalWeight: S.member.goal_weight,
-      startDate: S.member.start_date,
-      goalDate: S.member.goal_date,
-    });
-    const warnEl = $("planWarnBanner");
-    if (plan.warnings.length) {
-      warnEl.textContent = plan.warnings.join(" ");
-      warnEl.hidden = false;
-    } else {
-      warnEl.hidden = true;
+    // Workout toggle (single clean pill)
+    const wtBtn = $("workoutToggle");
+    if (wtBtn) {
+      const isTrain = d.day_type === "train";
+      wtBtn.setAttribute("aria-pressed", String(isTrain));
+      const wtTxt = $("workoutToggleText");
+      if (wtTxt) wtTxt.textContent = isTrain ? "오늘 운동 완료" : "오늘 운동했어요";
     }
-
-    // Day type
-    const dtEl = $("daytype");
-    dtEl.classList.toggle("unset", !d.day_type);
-    $("dtq").hidden = !!d.day_type;
-    dtEl.querySelectorAll("[data-dt]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.dt === d.day_type)));
 
     // Calories & macros
     const kcalPct = T.kcal ? Math.min(100, (t.kcal / T.kcal) * 100) : 0;
@@ -751,17 +737,6 @@
       barEl.classList.toggle("is-over", kcalOver);
     }
 
-    // Compact bar on Diet tab
-    const dietMini = $("dietKcalMini");
-    if (dietMini) dietMini.textContent = `${fmt(t.kcal)} / ${fmt(T.kcal)} kcal`;
-    const dietBar = $("dietKcalBar");
-    if (dietBar) {
-      dietBar.style.width = `${kcalPct}%`;
-      dietBar.classList.toggle("is-over", kcalOver);
-    }
-    const dietDtPrompt = $("dietDtPrompt");
-    if (dietDtPrompt) dietDtPrompt.hidden = !!d.day_type;
-
     $("macros").innerHTML = MACROS.map(([k, n]) => {
       const pct = T[k] ? Math.min(100, (t[k] / T[k]) * 100) : 0;
       const ov = T[k] && t[k] > T[k];
@@ -771,60 +746,8 @@
     if (document.activeElement !== $("weightIn")) $("weightIn").value = d.weight ?? "";
     if (document.activeElement !== $("memoIn")) $("memoIn").value = d.memo ?? "";
 
-    // Home meal summary (clickable to expand detailed macros)
-    const chevDown = `<svg class="chev-row" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>`;
-    const homeMealEl = $("homeMealSummary");
-    if (homeMealEl) {
-      homeMealEl.innerHTML = d.items.length
-        ? `<div class="home-meal-rows">${MEALS.filter(([k]) => d.items.some((i) => i.meal === k)).map(([k, n]) => {
-          const its = d.items.filter((i) => i.meal === k);
-          const mt = sum(its);
-          const names = its.map((i) => i.name).join(", ");
-          const open = S.openHomeMeal === k;
-          return `
-            <div class="home-meal-block${open ? " is-open" : ""}">
-              <button type="button" class="home-meal-row" data-homemeal="${k}" aria-expanded="${open}">
-                <span class="home-meal-left"><span class="meal-tag">${n}</span><span class="home-meal-desc">${esc(names)}</span></span>
-                <span class="home-meal-right"><span class="home-meal-kcal num">${fmt(mt.kcal)} kcal</span>${chevDown}</span>
-              </button>
-              ${open ? `
-                <div class="detail-drawer">
-                  <div class="macro-pills num">
-                    <div class="macro-pill"><span>단백질</span><b>${r1(mt.p)}g</b></div>
-                    <div class="macro-pill"><span>탄수화물</span><b>${r1(mt.c)}g</b></div>
-                    <div class="macro-pill"><span>지방</span><b>${r1(mt.f)}g</b></div>
-                  </div>
-                  <div class="detail-subitems">
-                    ${its.map((it) => `
-                      <button type="button" class="detail-subrow" data-homeedit="${esc(it.id)}">
-                        <span>${esc(it.name)} <small style="color:var(--faint)">${esc(it.label || "")}</small></span>
-                        <span class="detail-subrow-right"><b class="num">${fmt(it.kcal)} kcal</b><span class="detail-mini-edit">수정</span></span>
-                      </button>
-                    `).join("")}
-                  </div>
-                </div>
-              ` : ""}
-            </div>
-          `;
-        }).join("")}</div>`
-        : `<div class="empty">아직 기록한 식단이 없어요</div>`;
-    }
-
-    // Meal chips & food chips
-    const foods = getFoods();
-    $("mealChips").innerHTML = MEALS.map(([k, n]) => `<button type="button" class="chip" data-meal="${k}" aria-pressed="${S.meal === k}">${n}</button>`).join("");
-    $("foodChips").innerHTML = foods.map((f) => `<button type="button" class="chip food" data-food="${esc(f.id)}" aria-pressed="${S.sel === f.id}">${esc(f.name)}<small>${fmt(f.kcal)} kcal</small></button>`).join("");
-
-    const sel = foods.find((f) => f.id === S.sel);
-    $("adder").hidden = !sel;
-    if (sel) {
-      const q = S.qty;
-      $("preview").textContent = `${mealName(S.meal)} ${sel.unit} × ${q} = ${fmt(sel.kcal * q)} kcal (단 ${r1(sel.p * q)} 탄 ${r1(sel.c * q)} 지 ${r1(sel.f * q)})`;
-      if (document.activeElement !== $("qty")) $("qty").value = q;
-    }
-
     // Meals diary (clean rows, tap to reveal macros & edit)
-    $("countLine").textContent = `${fmt(t.kcal)} kcal`;
+    const chevDown = `<svg class="chev-row" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>`;
     $("meals").innerHTML = d.items.length
       ? MEALS.filter(([k]) => d.items.some((i) => i.meal === k)).map(([k, n]) => {
         const its = d.items.filter((i) => i.meal === k);
@@ -957,7 +880,7 @@
     if (!S.group) return;
     const todayStr = ymd(new Date());
     const members = S.club.members || [];
-    $("clubCode").textContent = S.group.code;
+    if ($("clubCode")) $("clubCode").textContent = S.group.code;
     $("clubSub").textContent = `${S.group.name ? S.group.name + " " : ""}${members.length}명 참여 중`;
 
     // Today's winner
@@ -1240,6 +1163,7 @@
 
   function renderReco() {
     const el = $("recoList");
+    if (!el) return;
     if (!S.reco.length) { el.innerHTML = ""; return; }
     el.innerHTML = `<div class="recohead"><span>${mealName(S.recoMeal)} 추천</span><span class="num">한 끼 ${fmt(S.recoLeft)} kcal${S.recoN ? ` (남은 끼니 ${S.recoN})` : ""}</span></div>` +
       S.reco.map((r, i) => `
@@ -1276,13 +1200,15 @@
       }
     }
 
-    const foods = getFoods();
-    $("flist").innerHTML = foods.map((f) => `
-      <div class="frow">
-        <div>${esc(f.name)} <small>${esc(f.unit)}, ${fmt(f.kcal)} kcal (단 ${f.p} 탄 ${f.c} 지 ${f.f})</small></div>
-        <button type="button" class="x" data-rmfood="${esc(f.id)}" aria-label="${esc(f.name)} 삭제">×</button>
-      </div>
-    `).join("") || `<div class="empty">저장된 음식이 없어요</div>`;
+    if ($("flist")) {
+      const foods = getFoods();
+      $("flist").innerHTML = foods.map((f) => `
+        <div class="frow">
+          <div>${esc(f.name)} <small>${esc(f.unit)}, ${fmt(f.kcal)} kcal (단 ${f.p} 탄 ${f.c} 지 ${f.f})</small></div>
+          <button type="button" class="x" data-rmfood="${esc(f.id)}" aria-label="${esc(f.name)} 삭제">×</button>
+        </div>
+      `).join("") || `<div class="empty">저장된 음식이 없어요</div>`;
+    }
 
     const disp = nickOf(S.member);
     const loginSuffix = S.member.settings?.nickname && S.member.settings.nickname !== S.member.name
@@ -1486,7 +1412,7 @@
       else b.removeAttribute("aria-current");
     });
     const navBar = $("dateNavBar");
-    if (navBar) navBar.hidden = !(S.tab === "home" || S.tab === "diet");
+    if (navBar) navBar.hidden = S.tab !== "home";
     if (S.tab === "leaderboard") {
       refreshClub(true);
       loadHotClubs("globalHotClubs");
@@ -1850,7 +1776,7 @@
     S.logsMap.set(S.date, d);
     saveCurrentDay();
     render();
-    toast(!d.day_type ? `${msg}. 오늘 운동 여부도 선택해 주세요` : msg);
+    toast(msg);
   }
 
   document.addEventListener("click", (e) => {
@@ -1981,16 +1907,15 @@
     renderCal();
   };
 
-  $("qMinus").onclick = () => { S.qty = Math.max(0.5, r1(S.qty - 0.5)); render(); };
-  $("qPlus").onclick = () => { S.qty = r1(S.qty + 0.5); render(); };
-  $("qty").oninput = (e) => { const v = num(e.target.value); if (v > 0) { S.qty = v; render(); } };
-  $("addFood").onclick = () => {
-    const f = getFoods().find((x) => x.id === S.sel);
-    if (!f) return;
-    const q = S.qty;
-    S.sel = null;
-    addItems([{ name: f.name, label: `${f.unit} × ${q}`, q, kcal: r1(f.kcal * q), p: r1(f.p * q), c: r1(f.c * q), f: r1(f.f * q) }], `${f.name} 추가했어요`);
-  };
+  if ($("workoutToggle")) {
+    $("workoutToggle").onclick = () => {
+      const day = getCurrentDay();
+      day.day_type = day.day_type === "train" ? "rest" : "train";
+      S.logsMap.set(S.date, day);
+      saveCurrentDay();
+      render();
+    };
+  }
 
   $("weightIn").addEventListener("change", (e) => {
     const day = getCurrentDay();
@@ -2027,25 +1952,11 @@
     if (!name || !kcal) { toast("이름과 칼로리를 입력해 주세요"); return; }
     const unit = $("cUnit").value.trim() || "1인분";
     const p = num($("cP").value), c = num($("cC").value), f = num($("cF").value);
-    if ($("cSave").checked) {
-      const nextFoods = [...getFoods(), { id: "u" + uid8(), name, unit, kcal: r1(kcal), p: r1(p), c: r1(c), f: r1(f) }];
-      const nextSettings = { ...(S.member.settings || {}), foods: nextFoods };
-      S.member.settings = nextSettings;
-      saveMemberProfile({ settings: nextSettings }).catch(() => {});
-    }
     addItems([{ name, label: unit, q: 1, kcal: r1(kcal), p: r1(p), c: r1(c), f: r1(f) }], `${name} 추가했어요`);
     e.target.reset();
     $("cUnit").value = "1인분";
+    if ($("quickAdd")) $("quickAdd").open = false;
   });
-
-  $("recoBtn").onclick = () => {
-    const res = buildRuleRecommendations();
-    S.reco = res.list;
-    S.recoLeft = res.budget.kcal;
-    S.recoMeal = S.meal;
-    S.recoN = res.n;
-    renderReco();
-  };
 
   /* ---------- AI Natural-Language & Voice Meal Logging ---------- */
   const DEMO_EXTRA_FOODS = [
@@ -2464,11 +2375,7 @@
         renderAiPreview();
         saveCurrentDay();
         render();
-        toast(
-          !d.day_type
-            ? `${picked.length}개 음식을 기록했어요. 오늘 운동 여부도 선택해 주세요`
-            : `${picked.length}개 음식을 기록했어요`
-        );
+        toast(`${picked.length}개 음식을 기록했어요`);
       }
     });
   }
