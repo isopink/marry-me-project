@@ -384,6 +384,12 @@
     if (!info || !info.name) return;
     try { localStorage.setItem(DEVICE_MEMBER_KEY, JSON.stringify({ name: info.name, code: info.code || "" })); } catch {}
   }
+  function clearDeviceMember() {
+    try {
+      localStorage.removeItem(DEVICE_MEMBER_KEY);
+      localStorage.removeItem(LAST_CODE_KEY);
+    } catch {}
+  }
   function loadSession() {
     try { return JSON.parse(localStorage.getItem(SESSION_KEY) || "null"); } catch { return null; }
   }
@@ -552,6 +558,9 @@
     if (fn === "rpc_switch_group") {
       DEMO_DB.group = { id: "demo-g2", code: String(p.p_new_code || "MM9999").toUpperCase(), name: "함께 달리는 클럽" };
       return { group: DEMO_DB.group, member: DEMO_DB.member };
+    }
+    if (fn === "rpc_delete_me") {
+      return true;
     }
     if (fn === "rpc_get_hot_clubs") {
       return [
@@ -1204,6 +1213,9 @@
   function openSettings() {
     renderSettingsForm();
     $("settingsWarn").hidden = true;
+    $("deleteAccountWrap")?.classList.remove("is-shown");
+    if ($("toggleDeleteBtn")) $("toggleDeleteBtn").hidden = false;
+    $("deleteAccountForm")?.reset();
     openSheetEl($("settingsSheet"), $("closeSettings"));
   }
   function closeSettings() {
@@ -2458,6 +2470,63 @@
     if (tok) callRpc("rpc_logout", { p_token: tok }).catch(() => {});
     toast("로그아웃했어요");
   };
+
+  if ($("toggleDeleteBtn")) {
+    $("toggleDeleteBtn").onclick = () => {
+      $("deleteAccountWrap")?.classList.add("is-shown");
+      $("toggleDeleteBtn").hidden = true;
+      $("del_pin")?.focus();
+    };
+  }
+  if ($("cancelDeleteBtn")) {
+    $("cancelDeleteBtn").onclick = () => {
+      $("deleteAccountWrap")?.classList.remove("is-shown");
+      if ($("toggleDeleteBtn")) $("toggleDeleteBtn").hidden = false;
+      $("deleteAccountForm")?.reset();
+    };
+  }
+  if ($("deleteAccountForm")) {
+    $("deleteAccountForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const pin = $("del_pin").value.trim();
+      if (!/^\d{4,6}$/.test(pin)) {
+        toast("비밀번호(숫자 4~6자리)를 입력해 주세요");
+        return;
+      }
+      const btn = $("confirmDeleteBtn");
+      btn.disabled = true;
+      try {
+        const name = S.member?.name || "";
+        const code = S.group?.code || "";
+        const pinHash = await hashPin(name, pin);
+        const legacyHash = code ? await hashPinLegacy(code, name, pin) : null;
+        await callRpc("rpc_delete_me", {
+          p_token: S.token,
+          p_pin_hash: pinHash,
+          p_legacy_pin_hash: legacyHash,
+        });
+        clearSession();
+        clearDeviceMember();
+        S.token = null;
+        S.member = null;
+        S.group = null;
+        S.logsMap.clear();
+        if ($("l_name")) $("l_name").value = "";
+        if ($("l_pin")) $("l_pin").value = "";
+        closeSettings();
+        showAuth();
+        toast("회원 탈퇴가 완료되었어요");
+      } catch (err) {
+        if (err.message === "SCHEMA_MISSING") {
+          toast("Supabase SQL Editor에서 schema.sql을 먼저 실행해 주세요");
+        } else {
+          toast(err.message || "회원 탈퇴에 실패했어요");
+        }
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  }
 
   /* ---------- Service Worker Registration ---------- */
   if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {

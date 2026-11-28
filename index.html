@@ -556,7 +556,20 @@
         <div class="account-info" id="accountInfo"></div>
         <div class="sheet-btn-row">
           <button type="button" class="ghost grow" id="settingsCopyCode">초대 링크 복사</button>
-          <button type="button" class="ghost danger grow" id="logoutBtn">로그아웃</button>
+          <button type="button" class="ghost grow" id="logoutBtn">로그아웃</button>
+        </div>
+        <button type="button" class="text-danger-btn" id="toggleDeleteBtn">회원 탈퇴</button>
+        <div class="reveal-wrap" id="deleteAccountWrap">
+          <div class="reveal-inner">
+            <form id="deleteAccountForm" class="form delete-box">
+              <div class="wide warn-box">탈퇴하면 모든 식단과 체중 기록이 영구 삭제되며 되돌릴 수 없어요.</div>
+              <label class="wide">비밀번호 확인<input id="del_pin" type="password" inputmode="numeric" pattern="[0-9]{4,6}" minlength="4" maxlength="6" required></label>
+              <div class="actions">
+                <button type="button" class="ghost" id="cancelDeleteBtn">취소</button>
+                <button type="submit" class="danger-solid grow" id="confirmDeleteBtn">영구 탈퇴하기</button>
+              </div>
+            </form>
+          </div>
         </div>
       </div>
     </div>

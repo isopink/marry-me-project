@@ -762,11 +762,53 @@ BEGIN
 END;
 $$;
 
+-- 12d. RPC: Permanently delete own account and cascade all logs/sessions/cheers
+DROP FUNCTION IF EXISTS public.rpc_delete_me(text, text, text);
+CREATE OR REPLACE FUNCTION public.rpc_delete_me(
+  p_token text,
+  p_pin_hash text,
+  p_legacy_pin_hash text DEFAULT NULL
+)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_me public.members;
+  v_group_id uuid;
+BEGIN
+  SELECT mem.* INTO v_me
+  FROM public.member_sessions s
+  JOIN public.members mem ON mem.id = s.member_id
+  WHERE s.token = p_token;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'UNAUTHORIZED';
+  END IF;
+
+  IF v_me.pin_hash <> p_pin_hash AND (p_legacy_pin_hash IS NULL OR v_me.pin_hash <> p_legacy_pin_hash) THEN
+    RAISE EXCEPTION '비밀번호가 일치하지 않아요.';
+  END IF;
+
+  v_group_id := v_me.group_id;
+
+  DELETE FROM public.members WHERE id = v_me.id;
+
+  IF NOT EXISTS (SELECT 1 FROM public.members WHERE group_id = v_group_id) THEN
+    DELETE FROM public.groups WHERE id = v_group_id;
+  END IF;
+
+  RETURN true;
+END;
+$$;
+
 -- 13. Grant execute permissions to anon & authenticated
 GRANT EXECUTE ON FUNCTION public.rpc_create_group(text, text, text, text, numeric, numeric, numeric, date, date, boolean, jsonb, text, text) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.rpc_get_hot_clubs(int, date) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.rpc_join_group(text, text, text, text, numeric, numeric, numeric, date, date, boolean, jsonb, text) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.rpc_switch_group(text, text) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.rpc_delete_me(text, text, text) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.rpc_login(text, text, text) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.rpc_logout(text) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.rpc_get_me(text) TO anon, authenticated;
