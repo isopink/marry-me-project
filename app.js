@@ -229,6 +229,7 @@
   /* ---------- App State ---------- */
   const S = {
     authTab: "login",
+    tab: "home",
     token: null,
     group: null,
     member: null,
@@ -243,6 +244,9 @@
     recoMeal: null,
     recoLeft: 0,
     recoN: 0,
+    aiItems: [],
+    aiTranscript: "",
+    aiBusy: false,
     club: { members: [], cheers: [] },
     saveChain: Promise.resolve(),
   };
@@ -648,26 +652,69 @@
     dtEl.querySelectorAll("[data-dt]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.dt === d.day_type)));
 
     // Calories & macros
+    const kcalPct = T.kcal ? Math.min(100, (t.kcal / T.kcal) * 100) : 0;
+    const kcalDiff = Math.round(T.kcal - t.kcal);
+    const kcalOver = T.kcal > 0 && t.kcal > T.kcal;
+
     $("kcal").innerHTML = `${fmt(t.kcal)}<small> / ${fmt(T.kcal)} kcal</small>`;
+    const remEl = $("kcalRemain");
+    if (remEl) {
+      remEl.textContent = kcalOver
+        ? `목표보다 ${fmt(Math.abs(kcalDiff))} kcal 초과했어요`
+        : kcalDiff === 0
+          ? "오늘 목표 칼로리를 딱 맞췄어요!"
+          : `목표까지 ${fmt(kcalDiff)} kcal 남았어요`;
+      remEl.classList.toggle("is-over", kcalOver);
+    }
+    const barEl = $("kcalBar");
+    if (barEl) {
+      barEl.style.width = `${kcalPct}%`;
+      barEl.classList.toggle("is-over", kcalOver);
+    }
+
+    // Compact bar on Diet tab
+    const dietMini = $("dietKcalMini");
+    if (dietMini) dietMini.textContent = `${fmt(t.kcal)} / ${fmt(T.kcal)} kcal`;
+    const dietBar = $("dietKcalBar");
+    if (dietBar) {
+      dietBar.style.width = `${kcalPct}%`;
+      dietBar.classList.toggle("is-over", kcalOver);
+    }
+    const dietDtPrompt = $("dietDtPrompt");
+    if (dietDtPrompt) dietDtPrompt.hidden = !!d.day_type;
+
     $("macros").innerHTML = MACROS.map(([k, n]) => {
       const pct = T[k] ? Math.min(100, (t[k] / T[k]) * 100) : 0;
       const ov = T[k] && t[k] > T[k];
-      return `<div class="macro"><span class="n">${n}</span><span class="v">${r1(t[k])}g <span>/ ${T[k]}g</span></span><div class="bar${ov ? " is-over" : ""}"><i style="width:${pct}%"></i></div></div>`;
+      return `<div class="macro"><span class="n">${n}</span><span class="v">${r1(t[k])}g <span>/ ${T[k]}g</span></span><div class="bar macro-${k}${ov ? " is-over" : ""}"><i style="width:${pct}%"></i></div></div>`;
     }).join("");
 
     if (document.activeElement !== $("weightIn")) $("weightIn").value = d.weight ?? "";
     if (document.activeElement !== $("memoIn")) $("memoIn").value = d.memo ?? "";
 
+    // Home meal summary
+    const homeMealEl = $("homeMealSummary");
+    if (homeMealEl) {
+      homeMealEl.innerHTML = d.items.length
+        ? `<div class="home-meal-rows">${MEALS.filter(([k]) => d.items.some((i) => i.meal === k)).map(([k, n]) => {
+          const its = d.items.filter((i) => i.meal === k);
+          const mt = sum(its);
+          const names = its.map((i) => i.name).join(", ");
+          return `<div class="home-meal-row"><div class="home-meal-left"><span class="meal-tag">${n}</span><span class="home-meal-desc">${esc(names)}</span></div><span class="home-meal-kcal num">${fmt(mt.kcal)} kcal</span></div>`;
+        }).join("")}</div>`
+        : `<div class="empty">아직 오늘 기록한 식단이 없어요</div>`;
+    }
+
     // Meal chips & food chips
     const foods = getFoods();
     $("mealChips").innerHTML = MEALS.map(([k, n]) => `<button type="button" class="chip" data-meal="${k}" aria-pressed="${S.meal === k}">${n}</button>`).join("");
-    $("foodChips").innerHTML = foods.map((f) => `<button type="button" class="chip food" data-food="${esc(f.id)}" aria-pressed="${S.sel === f.id}">${esc(f.name)}<small>${esc(f.unit)} · ${fmt(f.kcal)} kcal</small></button>`).join("");
+    $("foodChips").innerHTML = foods.map((f) => `<button type="button" class="chip food" data-food="${esc(f.id)}" aria-pressed="${S.sel === f.id}">${esc(f.name)}<small>${esc(f.unit)}, ${fmt(f.kcal)} kcal</small></button>`).join("");
 
     const sel = foods.find((f) => f.id === S.sel);
     $("adder").hidden = !sel;
     if (sel) {
       const q = S.qty;
-      $("preview").textContent = `${mealName(S.meal)} · ${sel.unit} × ${q} = ${fmt(sel.kcal * q)} kcal · 단 ${r1(sel.p * q)} 탄 ${r1(sel.c * q)} 지 ${r1(sel.f * q)}`;
+      $("preview").textContent = `${mealName(S.meal)} ${sel.unit} × ${q} = ${fmt(sel.kcal * q)} kcal (단 ${r1(sel.p * q)} 탄 ${r1(sel.c * q)} 지 ${r1(sel.f * q)})`;
       if (document.activeElement !== $("qty")) $("qty").value = q;
     }
 
@@ -680,7 +727,7 @@
         return `<div class="meal"><h3>${n}<span class="num">${fmt(mt.kcal)} kcal</span></h3>${its.map((i) =>
           S.editing === i.id
             ? editRow(i)
-            : `<div class="item"><button type="button" class="nm" data-edit="${esc(i.id)}" aria-label="${esc(i.name)} 수정">${esc(i.name)}<small>${esc(i.label || "")} · 단 ${r1(i.p)} 탄 ${r1(i.c)} 지 ${r1(i.f)}</small></button><span class="k">${fmt(i.kcal)}</span><button type="button" class="x" data-del="${esc(i.id)}" aria-label="${esc(i.name)} 삭제">×</button></div>`
+            : `<div class="item"><button type="button" class="nm" data-edit="${esc(i.id)}" aria-label="${esc(i.name)} 수정">${esc(i.name)}<small>${esc(i.label || "")} / 단 ${r1(i.p)} 탄 ${r1(i.c)} 지 ${r1(i.f)}</small></button><span class="k">${fmt(i.kcal)}</span><button type="button" class="x" data-del="${esc(i.id)}" aria-label="${esc(i.name)} 삭제">×</button></div>`
         ).join("")}</div>`;
       }).join("")
       : `<div class="empty">아직 기록이 없어요</div>`;
@@ -712,20 +759,20 @@
   function renderProgress() {
     const wp = computeWeightProgress();
     const el = $("lostTotal");
-    el.innerHTML = `${wp.estLostKg < -0.005 ? "+" : ""}${Math.abs(wp.estLostKg).toFixed(2)}<small>kg</small>`;
+    el.innerHTML = `${wp.estLostKg < -0.005 ? "+" : wp.estLostKg > 0.005 ? "−" : ""}${Math.abs(wp.estLostKg).toFixed(2)}<small>kg</small>`;
     el.style.color = wp.estLostKg < -0.005 ? "var(--red)" : "";
 
-    $("wSub").textContent = wp.weighIns.length ? `체중 기록 ${wp.weighIns.length}회` : `목표 ${S.member.goal_weight}kg`;
+    $("wSub").textContent = wp.weighIns.length ? `기록 ${wp.weighIns.length}회` : `목표 ${S.member.goal_weight}kg`;
     $("wstats").innerHTML = `
       <div><span>현재${wp.isEst ? " (추정)" : ""}</span><b>${wp.estCurW}<small> kg</small></b></div>
-      <div><span>감량</span><b>${(wp.lostFromStart > 0 ? "−" : wp.lostFromStart < 0 ? "+" : "") + Math.abs(wp.lostFromStart)}<small> kg</small></b></div>
-      <div><span>남은 양</span><b>${wp.remainKg}<small> kg</small></b></div>
-      <div><span>진행률</span><b>${wp.pct < 10 ? r1(wp.pct) : Math.round(wp.pct)}<small> %</small></b></div>
+      <div><span>총 감량</span><b>${(wp.lostFromStart > 0 ? "−" : wp.lostFromStart < 0 ? "+" : "") + Math.abs(wp.lostFromStart)}<small> kg</small></b></div>
+      <div><span>목표까지</span><b>${wp.remainKg}<small> kg</small></b></div>
+      <div><span>달성률</span><b>${wp.pct < 10 ? r1(wp.pct) : Math.round(wp.pct)}<small> %</small></b></div>
     `;
 
     const list = wp.weighIns;
     if (list.length < 2) { $("wchart").innerHTML = ""; return; }
-    const L = list.slice(-60), W = 520, H = 150, pl = 36, pr = 12, pt = 12, pb = 22;
+    const L = list.slice(-60), W = 380, H = 156, pl = 36, pr = 14, pt = 14, pb = 24;
     const ws = L.map((p) => p.w);
     const lo = Math.floor(Math.min(...ws) - 0.5), hi = Math.ceil(Math.max(...ws) + 0.5);
     const t0 = new Date(L[0].date + "T00:00").getTime();
@@ -739,11 +786,17 @@
     const last = L[L.length - 1];
 
     $("wchart").innerHTML = `<svg class="wchart" viewBox="0 0 ${W} ${H}" role="img" aria-label="체중 변화: ${L[0].w}kg → ${last.w}kg">
-      ${ticks.map((v) => `<line x1="${pl}" x2="${W - pr}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--border)" stroke-width="1"/><text x="${pl - 6}" y="${Y(v) + 4}" text-anchor="end">${v}</text>`).join("")}
-      <path d="${area}" fill="var(--blue)" fill-opacity=".14"/>
-      <path d="${path}" fill="none" stroke="var(--blue)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
-      ${L.map((p) => `<circle cx="${X(p.date)}" cy="${Y(p.w)}" r="2.5" fill="var(--blue)"/>`).join("")}
-      <circle cx="${X(last.date)}" cy="${Y(last.w)}" r="5" fill="var(--bg-card)" stroke="var(--green)" stroke-width="2.5"/>
+      <defs>
+        <linearGradient id="wAreaGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#E62E2D" stop-opacity="0.18"/>
+          <stop offset="100%" stop-color="#E62E2D" stop-opacity="0.0"/>
+        </linearGradient>
+      </defs>
+      ${ticks.map((v) => `<line x1="${pl}" x2="${W - pr}" y1="${Y(v)}" y2="${Y(v)}" stroke="#E4E4E7" stroke-width="1" stroke-dasharray="3 3"/><text x="${pl - 8}" y="${Y(v) + 4}" text-anchor="end">${v}</text>`).join("")}
+      <path d="${area}" fill="url(#wAreaGrad)"/>
+      <path d="${path}" fill="none" stroke="#E62E2D" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round"/>
+      ${L.map((p) => `<circle cx="${X(p.date)}" cy="${Y(p.w)}" r="3" fill="#E62E2D"/>`).join("")}
+      <circle cx="${X(last.date)}" cy="${Y(last.w)}" r="5.5" fill="#FFFFFF" stroke="#E62E2D" stroke-width="3"/>
       <text x="${pl}" y="${H - 6}">${lab(L[0].date)}</text>
       <text x="${W - pr}" y="${H - 6}" text-anchor="end">${lab(last.date)}</text>
     </svg>`;
@@ -770,7 +823,7 @@
       cells += `<button type="button" class="cday ${cls}${fut ? " future" : ""}${ds === S.date ? " sel" : ""}${ds === today ? " today" : ""}" data-go="${ds}" aria-label="${MON[m - 1]} ${day}일"><span class="dn">${day}</span>${kcal ? `<span class="kc">${fmt(kcal)}</span>` : ""}</button>`;
     }
     $("cal").innerHTML = cells;
-    $("calSum").textContent = `운동 ${tr}일 · 휴식 ${rs}일`;
+    $("calSum").textContent = `운동 ${tr}일, 휴식 ${rs}일`;
   }
 
   function renderClub() {
@@ -778,16 +831,16 @@
     const todayStr = ymd(new Date());
     const members = S.club.members || [];
     $("clubCode").textContent = S.group.code;
-    $("clubSub").textContent = `${S.group.name ? S.group.name + " · " : ""}${members.length}명 참여 중`;
+    $("clubSub").textContent = `${S.group.name ? S.group.name + " " : ""}${members.length}명 참여 중`;
 
-    // Today's winner (no emojis — Lucide-style SVG icons only)
-    const trophySvg = `<svg class="ic ic-sm" viewBox="0 0 24 24" fill="none" stroke="var(--blue)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>`;
-    const flameSvg = `<svg class="ic ic-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2c.5 4-2 6-2 10a4 4 0 0 0 8 0c0-3-2-5-2-8 2 1 5 4 5 9a9 9 0 1 1-18 0c0-4 2.5-7 5-9 .5 2 1.5 3 2 3 0-2 .5-4 2-5z"/></svg>`;
+    // Today's winner
+    const trophySvg = `<svg class="ic ic-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>`;
+    const flameSvg = `<svg class="ic ic-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2c.5 4-2 6-2 10a4 4 0 0 0 8 0c0-3-2-5-2-8 2 1 5 4 5 9a9 9 0 1 1-18 0c0-4 2.5-7 5-9 .5 2 1.5 3 2 3 0-2 .5-4 2-5z"/></svg>`;
     const winner = calcTodayWinner(members, todayStr);
     if (winner) {
       $("clubWinner").innerHTML = `
         <div>
-          <div class="wt">${trophySvg}<span>TODAY'S LEADER</span></div>
+          <div class="wt">${trophySvg}<span>오늘의 1등</span></div>
           <div class="wn">${esc(winner.member.name)}</div>
         </div>
         <div class="ws num">
@@ -798,8 +851,8 @@
     } else {
       $("clubWinner").innerHTML = `
         <div>
-          <div class="wt">${trophySvg}<span>TODAY'S LEADER</span></div>
-          <div class="wn" style="font-size:15px;color:var(--muted)">아직 오늘 기록이 없어요</div>
+          <div class="wt">${trophySvg}<span>오늘의 1등</span></div>
+          <div class="wn" style="font-size:17px">아직 오늘 기록이 없어요</div>
         </div>
         <div class="ws">첫 기록을 남겨 보세요</div>
       `;
@@ -811,21 +864,25 @@
       const pct = Math.max(0, Math.min(100, Number(m.progress_pct) || 0));
       const lost = Number(m.est_lost_kg) || 0;
       const streak = calcStreak(m.logs, todayStr);
+      const initial = Array.from(String(m.name || "?"))[0];
       const weightText = (m.is_me || m.show_weight) && m.est_current_weight != null
         ? `${m.est_current_weight}kg → ${m.goal_weight}kg${m.is_me && !m.show_weight ? " (비공개)" : ""}`
         : "체중 비공개";
-      const tag = m.is_me ? `<span class="badge accent">ME</span>` : `<span class="badge">VIEW</span>`;
-      const streakBadge = streak > 0 ? `<span class="badge good">${flameSvg}${streak}D</span>` : "";
-      const lostStr = `${lost > 0 ? "−" : lost < 0 ? "+" : ""}${Math.abs(lost).toFixed(2)} kg`;
+      const tag = m.is_me ? `<span class="badge accent">나</span>` : "";
+      const streakBadge = streak > 0 ? `<span class="badge good">${flameSvg}${streak}일</span>` : "";
+      const lostStr = `${lost > 0 ? "−" : lost < 0 ? "+" : ""}${Math.abs(lost).toFixed(2)}kg`;
       return `
         <button type="button" class="mcard clickable" data-member="${esc(m.id)}">
           <div class="mcard-head">
-            <span class="mcard-name">${esc(m.name)} ${tag}</span>
-            <span>${streakBadge} <strong class="num" style="margin-left:6px">${pct}%</strong></span>
+            <span class="mcard-user">
+              <span class="avatar${m.is_me ? " is-me" : ""}">${esc(initial)}</span>
+              <span class="mcard-name">${esc(m.name)} ${tag}</span>
+            </span>
+            <span class="mcard-right">${streakBadge}<strong class="mcard-pct num">${pct}%</strong></span>
           </div>
           <div class="pbar"><i style="width:${pct}%"></i></div>
           <div class="mcard-meta num">
-            <span>EST. LOSS ${lostStr}</span>
+            <span>누적 감량 ${lostStr}</span>
             <span>${esc(weightText)}</span>
           </div>
         </button>
@@ -840,13 +897,16 @@
     })).sort((a, b) => (b.weekLostKg - a.weekLostKg) || (b.compliantDays - a.compliantDays) || (b.loggedDays - a.loggedDays));
 
     $("clubLeaderboard").innerHTML = `
-      <h3><span class="ttl-in">주간 리더보드</span><span>WEEKLY (MON–SUN)</span></h3>
+      <div class="card-head">
+        <h3>주간 리더보드</h3>
+        <span class="head-sub">이번 주 (월~일)</span>
+      </div>
       ${weekStats.map((w, idx) => `
         <div class="lb-row">
-          <div class="lb-rank${idx === 0 ? " top1" : ""}">#${idx + 1}</div>
+          <div class="lb-rank${idx === 0 ? " top1" : ""}">${idx + 1}</div>
           <div>
             <div><strong>${esc(w.member.name)}</strong>${w.streak > 0 ? ` <span class="lb-sub">${w.streak}일 연속</span>` : ""}</div>
-            <div class="lb-sub num">목표 준수 ${w.compliantDays}일 · 기록 ${w.loggedDays}일</div>
+            <div class="lb-sub num">목표 준수 ${w.compliantDays}일, 기록 ${w.loggedDays}일</div>
           </div>
           <div class="lb-val num">${w.weekLostKg > 0 ? "−" : w.weekLostKg < 0 ? "+" : ""}${Math.abs(w.weekLostKg).toFixed(2)} kg</div>
         </div>
@@ -957,12 +1017,12 @@
   function renderReco() {
     const el = $("recoList");
     if (!S.reco.length) { el.innerHTML = ""; return; }
-    el.innerHTML = `<div class="recohead"><span>${mealName(S.recoMeal)} 추천</span><span class="num">한 끼 ${fmt(S.recoLeft)} kcal${S.recoN ? ` · 남은 끼니 ${S.recoN}` : ""}</span></div>` +
+    el.innerHTML = `<div class="recohead"><span>${mealName(S.recoMeal)} 추천</span><span class="num">한 끼 ${fmt(S.recoLeft)} kcal${S.recoN ? ` (남은 끼니 ${S.recoN})` : ""}</span></div>` +
       S.reco.map((r, i) => `
         <div class="rcard">
           <div><b>${esc(r.name)}</b></div>
           ${r.items.length ? `<button type="button" class="primary" data-recoadd="${i}">추가</button>` : ""}
-          <div class="rm num">${fmt(r.kcal)} kcal · 단 ${r1(r.p)} 탄 ${r1(r.c)} 지 ${r1(r.f)}</div>
+          <div class="rm num">${fmt(r.kcal)} kcal / 단 ${r1(r.p)} 탄 ${r1(r.c)} 지 ${r1(r.f)}</div>
         </div>
       `).join("");
   }
@@ -994,12 +1054,12 @@
     const foods = getFoods();
     $("flist").innerHTML = foods.map((f) => `
       <div class="frow">
-        <div>${esc(f.name)} <small>${esc(f.unit)} · ${fmt(f.kcal)} kcal · 단 ${f.p} 탄 ${f.c} 지 ${f.f}</small></div>
+        <div>${esc(f.name)} <small>${esc(f.unit)}, ${fmt(f.kcal)} kcal (단 ${f.p} 탄 ${f.c} 지 ${f.f})</small></div>
         <button type="button" class="x" data-rmfood="${esc(f.id)}" aria-label="${esc(f.name)} 삭제">×</button>
       </div>
     `).join("") || `<div class="empty">저장된 음식이 없어요</div>`;
 
-    $("accountInfo").textContent = `${S.member.name} · ${S.group?.name || "클럽"} (${S.group?.code || "—"})`;
+    $("accountInfo").textContent = `${S.member.name} / ${S.group?.name || "클럽"} (${S.group?.code || "—"})`;
   }
 
   function openSettings() {
@@ -1035,16 +1095,16 @@
 
     $("memberSheetBody").innerHTML = `
       <div class="plan-preview" style="margin-bottom:14px">
-        <div>진행도 <b>${m.progress_pct}%</b> · 추정 감량 <b>${m.est_lost_kg > 0 ? "−" : m.est_lost_kg < 0 ? "+" : ""}${Math.abs(Number(m.est_lost_kg) || 0).toFixed(2)}kg</b></div>
+        <div>진행도 <b>${m.progress_pct}%</b>, 추정 감량 <b>${m.est_lost_kg > 0 ? "−" : m.est_lost_kg < 0 ? "+" : ""}${Math.abs(Number(m.est_lost_kg) || 0).toFixed(2)}kg</b></div>
         <div>${esc(weightInfo)}</div>
       </div>
 
-      <h4 style="margin:0 0 8px;font-size:15px">오늘 식단 (${prettyDate(todayStr)}) · ${fmt(totals.kcal)} / ${fmt(target.kcal)} kcal</h4>
+      <h4 style="margin:0 0 8px;font-size:15px">오늘 식단 (${prettyDate(todayStr)}) ${fmt(totals.kcal)} / ${fmt(target.kcal)} kcal</h4>
       ${items.length
         ? MEALS.filter(([k]) => items.some((i) => i.meal === k)).map(([k, n]) => {
           const its = items.filter((i) => i.meal === k);
           return `<div class="meal"><h3>${n}<span class="num">${fmt(sum(its).kcal)} kcal</span></h3>${its.map((i) =>
-            `<div class="item readonly"><div class="nm">${esc(i.name)}<small>${esc(i.label || "")} · 단 ${r1(i.p)} 탄 ${r1(i.c)} 지 ${r1(i.f)}</small></div><span class="k">${fmt(i.kcal)}</span></div>`
+            `<div class="item readonly"><div class="nm">${esc(i.name)}<small>${esc(i.label || "")} / 단 ${r1(i.p)} 탄 ${r1(i.c)} 지 ${r1(i.f)}</small></div><span class="k">${fmt(i.kcal)}</span></div>`
           ).join("")}</div>`;
         }).join("")
         : `<div class="empty">오늘 아직 기록이 없어요</div>`
@@ -1056,7 +1116,7 @@
           ? recentLogs.map((l) => {
             const lk = Number(l.totals?.kcal ?? sum(l.items).kcal);
             const ldt = l.day_type === "train" ? "운동" : l.day_type === "rest" ? "휴식" : "미설정";
-            return `<div class="shoprow"><span>${prettyDate(l.date)} · ${ldt}</span><b class="num">${fmt(lk)} kcal</b></div>`;
+            return `<div class="shoprow"><span>${prettyDate(l.date)} (${ldt})</span><b class="num">${fmt(lk)} kcal</b></div>`;
           }).join("")
           : `<div class="empty">최근 기록이 없어요</div>`
         }
@@ -1082,7 +1142,7 @@
         return;
       }
       el.innerHTML = list.map((c, idx) => {
-        const rankLabel = `#${idx + 1}`;
+        const rankLabel = `${idx + 1}`;
         const lost = Number(c.total_lost_kg) || 0;
         const lostStr = `${lost > 0 ? "−" : lost < 0 ? "+" : ""}${Math.abs(lost).toFixed(2)} kg`;
         return `
@@ -1090,7 +1150,7 @@
             <div class="lb-rank${idx === 0 ? " top1" : ""}">${rankLabel}</div>
             <div>
               <div><strong>${esc(c.club_name)}</strong></div>
-              <div class="lb-sub num">${c.member_count}명 · 최근 7일 기록 ${c.week_logs}회</div>
+              <div class="lb-sub num">${c.member_count}명, 최근 7일 기록 ${c.week_logs}회</div>
             </div>
             <div class="lb-val num">${lostStr}</div>
           </div>
@@ -1114,9 +1174,24 @@
     loadHotClubs();
   }
 
+  function setTab(tab) {
+    S.tab = tab || "home";
+    document.querySelectorAll("[data-tabpanel]").forEach((p) => {
+      p.hidden = p.dataset.tabpanel !== S.tab;
+    });
+    document.querySelectorAll("#bottomNav [data-tab]").forEach((b) => {
+      if (b.dataset.tab === S.tab) b.setAttribute("aria-current", "page");
+      else b.removeAttribute("aria-current");
+    });
+    const navBar = $("dateNavBar");
+    if (navBar) navBar.hidden = !(S.tab === "home" || S.tab === "diet");
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }
+
   function showApp() {
     $("authView").hidden = true;
     $("appView").hidden = false;
+    setTab(S.tab);
     render();
   }
 
@@ -1158,7 +1233,7 @@
     });
     $("signupPreview").hidden = false;
     $("signupPreview").innerHTML = `
-      <div>기초대사량(BMR) 약 <b>${fmt(plan.bmr)} kcal</b> · 남은 기간 <b>${plan.days}일</b></div>
+      <div>기초대사량(BMR) 약 <b>${fmt(plan.bmr)} kcal</b>, 남은 기간 <b>${plan.days}일</b></div>
       <div>운동한 날 목표: <b>${fmt(plan.targets.train.kcal)} kcal</b> (단 ${plan.targets.train.p}g / 탄 ${plan.targets.train.c}g / 지 ${plan.targets.train.f}g)</div>
       <div>쉬는 날 목표: <b>${fmt(plan.targets.rest.kcal)} kcal</b> (단 ${plan.targets.rest.p}g / 탄 ${plan.targets.rest.c}g / 지 ${plan.targets.rest.f}g)</div>
     `;
@@ -1313,10 +1388,7 @@
     S.logsMap.set(S.date, d);
     saveCurrentDay();
     render();
-    toast(msg);
-    if (!d.day_type) {
-      setTimeout(() => $("daytype").scrollIntoView({ behavior: "smooth", block: "center" }), 250);
-    }
+    toast(!d.day_type ? `${msg}. 오늘 운동 여부도 선택해 주세요` : msg);
   }
 
   document.addEventListener("click", (e) => {
@@ -1324,7 +1396,9 @@
     if (!b) return;
     const d = b.dataset;
 
-    if (d.meal) {
+    if (d.tab) {
+      setTab(d.tab);
+    } else if (d.meal) {
       S.meal = d.meal;
       S.reco = [];
       render();
@@ -1360,6 +1434,8 @@
       form.dataset.q = nq;
     } else if (d.go) {
       go(d.go);
+      setTab("home");
+      toast(`${prettyDate(d.go)} 기록으로 이동했어요`);
     } else if (d.dt) {
       const day = getCurrentDay();
       if (day.day_type !== d.dt) {
@@ -1492,6 +1568,351 @@
     renderReco();
   };
 
+  /* ---------- AI Natural-Language & Voice Meal Logging ---------- */
+  const DEMO_EXTRA_FOODS = [
+    { keys: ["아메리카노", "아아", "커피"], name: "아메리카노", unit: "1잔", kcal: 10, p: 0.3, c: 2, f: 0 },
+    { keys: ["라떼", "카페라떼"], name: "카페라떼", unit: "1잔", kcal: 165, p: 8, c: 16, f: 7.5 },
+    { keys: ["제육덮밥", "제육"], name: "제육덮밥", unit: "1그릇", kcal: 720, p: 32, c: 88, f: 24 },
+    { keys: ["김치찌개"], name: "김치찌개", unit: "1인분", kcal: 340, p: 18, c: 16, f: 22 },
+    { keys: ["샐러드"], name: "닭가슴살 샐러드", unit: "1팩", kcal: 240, p: 24, c: 16, f: 8 },
+    { keys: ["계란후라이", "계란프라이", "달걀후라이"], name: "계란후라이", unit: "1개", kcal: 110, p: 6.5, c: 0.6, f: 9 },
+    { keys: ["삼겹살"], name: "삼겹살", unit: "1인분 (150g)", kcal: 495, p: 25, c: 0, f: 43 },
+    { keys: ["샌드위치"], name: "샌드위치", unit: "1개", kcal: 350, p: 15, c: 42, f: 13 },
+    { keys: ["고구마"], name: "군고구마", unit: "1개 (150g)", kcal: 195, p: 2.4, c: 46, f: 0.3 },
+    { keys: ["라면"], name: "라면", unit: "1봉", kcal: 500, p: 10, c: 78, f: 16 },
+  ];
+
+  function extractQtyFromSnippet(snippet) {
+    if (/반\s*(개|그릇|공기|팩|컵|잔|봉|인분)?/.test(snippet)) return 0.5;
+    const mNum = snippet.match(/(\d+(?:\.\d+)?)\s*(개|팩|그릇|공기|컵|잔|스쿱|인분|봉|알)?/);
+    if (mNum) return Math.max(0.25, Math.min(20, parseFloat(mNum[1])));
+    if (/(세\s*개|셋|세\s*팩|세\s*잔)/.test(snippet)) return 3;
+    if (/(두\s*개|둘|두\s*팩|두\s*잔|두\s*알)/.test(snippet)) return 2;
+    return 1;
+  }
+
+  function demoParseMeal(text, fromVoice) {
+    const raw = (text || "").trim() || (fromVoice ? "점심에 닭가슴살 2팩이랑 햇반 하나, 아메리카노 먹었어" : "");
+    let inferredMeal = S.meal;
+    if (raw.includes("아침")) inferredMeal = "b";
+    else if (raw.includes("점심")) inferredMeal = "l";
+    else if (raw.includes("저녁")) inferredMeal = "d";
+    else if (raw.includes("간식") || raw.includes("야식")) inferredMeal = "s";
+
+    const items = [];
+    let remaining = raw;
+    const pool = [
+      ...DEMO_EXTRA_FOODS.flatMap((ex) => ex.keys.map((k) => ({ key: k, name: ex.name, unit: ex.unit, kcal: ex.kcal, p: ex.p, c: ex.c, f: ex.f }))),
+      ...getFoods().map((f) => ({ key: f.name, name: f.name, unit: f.unit, kcal: f.kcal, p: f.p, c: f.c, f: f.f })),
+    ].sort((a, b) => b.key.length - a.key.length);
+
+    const matchedNames = new Set();
+    for (const cand of pool) {
+      if (matchedNames.has(cand.name)) continue;
+      const idx = remaining.indexOf(cand.key);
+      if (idx < 0) continue;
+      const snippet = remaining.slice(idx, idx + cand.key.length + 10);
+      const q = extractQtyFromSnippet(snippet);
+      items.push({
+        meal: inferredMeal,
+        name: cand.name,
+        label: q === 0.5 ? `반 ${cand.unit.replace(/^1/, "")}` : q === 1 ? cand.unit : `${cand.unit} × ${q}`,
+        kcal: Math.round(cand.kcal * q),
+        p: r1(cand.p * q),
+        c: r1(cand.c * q),
+        f: r1(cand.f * q),
+      });
+      matchedNames.add(cand.name);
+      remaining = remaining.slice(0, idx) + " ".repeat(cand.key.length) + remaining.slice(idx + cand.key.length);
+    }
+
+    if (!items.length && raw) {
+      items.push({
+        meal: inferredMeal,
+        name: raw.slice(0, 20),
+        label: "1인분 (추정)",
+        kcal: 420,
+        p: 22,
+        c: 48,
+        f: 14,
+      });
+    }
+    return { transcript: raw, items };
+  }
+
+  function blobToBase64(blob) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        const s = String(reader.result || "");
+        const comma = s.indexOf(",");
+        resolve(comma >= 0 ? s.slice(comma + 1) : s);
+      };
+      reader.onerror = () => reject(new Error("음성 파일을 읽지 못했어요"));
+      reader.readAsDataURL(blob);
+    });
+  }
+
+  async function callParseMealEdge({ text = "", audioBase64 = "", mimeType = "" }) {
+    if (isDemo) {
+      await new Promise((r) => setTimeout(r, 350));
+      return demoParseMeal(text, !!audioBase64);
+    }
+    if (!hasSupabaseConfig) {
+      throw new Error("Supabase 설정을 먼저 확인해 주세요");
+    }
+    const url = `${CFG.SUPABASE_URL.replace(/\/$/, "")}/functions/v1/parse-meal`;
+    const res = await fetch(url, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        apikey: CFG.SUPABASE_ANON_KEY,
+        Authorization: `Bearer ${CFG.SUPABASE_ANON_KEY}`,
+      },
+      body: JSON.stringify({
+        token: S.token,
+        text,
+        audioBase64,
+        mimeType,
+        defaultMeal: S.meal,
+        foods: getFoods(),
+      }),
+    });
+
+    if (res.status === 404) {
+      throw new Error("AI 분석 서버(parse-meal)가 아직 배포되지 않았어요. README 안내를 참고해 주세요");
+    }
+    let data = null;
+    try { data = await res.json(); } catch {}
+    if (!res.ok) {
+      throw new Error(data?.error || "AI 식단 분석에 실패했어요");
+    }
+    return data;
+  }
+
+  function renderAiPreview() {
+    const box = $("aiPreview");
+    if (!box) return;
+    if (!S.aiItems.length) {
+      box.hidden = true;
+      box.innerHTML = "";
+      return;
+    }
+    const checkedCount = S.aiItems.filter((x) => x.checked).length;
+    box.hidden = false;
+    box.innerHTML = `
+      ${S.aiTranscript ? `<div class="ai-transcript">"${esc(S.aiTranscript)}"</div>` : ""}
+      <div>
+        ${S.aiItems.map((it, idx) => `
+          <div class="ai-item">
+            <input type="checkbox" data-aicheck="${idx}" ${it.checked ? "checked" : ""} aria-label="${esc(it.name)} 선택">
+            <div class="ai-item-main">
+              <div class="ai-item-top">
+                <span class="ai-item-name">${esc(it.name)}</span>
+                <select class="ai-item-meal" data-aimeal="${idx}" aria-label="끼니 선택">
+                  ${MEALS.map(([k, n]) => `<option value="${k}"${it.meal === k ? " selected" : ""}>${n}</option>`).join("")}
+                </select>
+              </div>
+              <div class="ai-item-sub num">${esc(it.label)} / 단 ${r1(it.p)} 탄 ${r1(it.c)} 지 ${r1(it.f)}</div>
+            </div>
+            <span class="ai-item-kcal num">${fmt(it.kcal)} kcal</span>
+          </div>
+        `).join("")}
+      </div>
+      <div class="ai-preview-actions">
+        <button type="button" class="ghost" id="aiCancelBtn">취소</button>
+        <button type="button" class="primary grow" id="aiConfirmBtn" ${checkedCount === 0 ? "disabled" : ""}>${checkedCount}개 식단에 추가</button>
+      </div>
+    `;
+  }
+
+  async function runAiMealParse({ text = "", audioBase64 = "", mimeType = "" }) {
+    if (S.aiBusy) return;
+    S.aiBusy = true;
+    const parseBtn = $("aiParseBtn");
+    const voiceBtn = $("voiceBtn");
+    if (parseBtn) { parseBtn.disabled = true; parseBtn.textContent = "분석 중..."; }
+    if (voiceBtn) voiceBtn.disabled = true;
+
+    try {
+      const res = await callParseMealEdge({ text, audioBase64, mimeType });
+      const items = Array.isArray(res?.items) ? res.items : [];
+      if (!items.length) {
+        toast("음식을 찾지 못했어요. 메뉴와 양을 조금 더 자세히 알려 주세요");
+        S.aiItems = [];
+        S.aiTranscript = "";
+      } else {
+        S.aiTranscript = res.transcript || text || "";
+        S.aiItems = items.map((it) => ({ ...it, checked: true }));
+        if (res.transcript && $("aiMealInput") && !$("aiMealInput").value.trim()) {
+          $("aiMealInput").value = res.transcript;
+        }
+      }
+      renderAiPreview();
+    } catch (err) {
+      toast(err.message || "식단 분석에 실패했어요");
+    } finally {
+      S.aiBusy = false;
+      if (parseBtn) { parseBtn.disabled = false; parseBtn.textContent = "분석하기"; }
+      if (voiceBtn) voiceBtn.disabled = false;
+    }
+  }
+
+  let voiceRec = null;
+  let voiceStream = null;
+  let voiceTimer = null;
+  let voiceSec = 0;
+
+  function stopVoiceRecorder() {
+    clearInterval(voiceTimer);
+    voiceTimer = null;
+    const btn = $("voiceBtn");
+    const txt = $("voiceBtnText");
+    if (btn) btn.setAttribute("aria-pressed", "false");
+    if (txt) txt.textContent = "말하기";
+    if (voiceRec && voiceRec.state !== "inactive") {
+      try { voiceRec.stop(); } catch {}
+    }
+  }
+
+  async function toggleVoiceRecorder() {
+    if (S.aiBusy) return;
+    if (voiceRec && voiceRec.state === "recording") {
+      stopVoiceRecorder();
+      return;
+    }
+    if (isDemo) {
+      await runAiMealParse({ audioBase64: "demo", mimeType: "audio/webm" });
+      return;
+    }
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+      toast("이 브라우저에서는 직접 녹음이 안 돼요. 키보드 마이크 받아쓰기로 입력해 주세요");
+      $("aiMealInput")?.focus();
+      return;
+    }
+
+    try {
+      voiceStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const candidates = ["audio/mp4", "audio/webm;codecs=opus", "audio/webm", "audio/ogg"];
+      const mime = candidates.find((m) => MediaRecorder.isTypeSupported?.(m)) || "";
+      voiceRec = mime ? new MediaRecorder(voiceStream, { mimeType: mime }) : new MediaRecorder(voiceStream);
+      const chunks = [];
+
+      voiceRec.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) chunks.push(ev.data);
+      };
+      voiceRec.onstop = async () => {
+        if (voiceStream) {
+          voiceStream.getTracks().forEach((t) => t.stop());
+          voiceStream = null;
+        }
+        const finalMime = voiceRec?.mimeType || mime || "audio/webm";
+        voiceRec = null;
+        if (!chunks.length) return;
+        const blob = new Blob(chunks, { type: finalMime });
+        if (blob.size < 800) {
+          toast("녹음이 너무 짧아요. 먹은 내용을 또렷하게 말해 주세요");
+          return;
+        }
+        try {
+          const audioBase64 = await blobToBase64(blob);
+          const memoText = $("aiMealInput")?.value.trim() || "";
+          await runAiMealParse({ text: memoText, audioBase64, mimeType: finalMime });
+        } catch (err) {
+          toast(err.message || "음성 처리에 실패했어요");
+        }
+      };
+
+      voiceRec.start();
+      voiceSec = 0;
+      const btn = $("voiceBtn");
+      const txt = $("voiceBtnText");
+      if (btn) btn.setAttribute("aria-pressed", "true");
+      if (txt) txt.textContent = "녹음 0:00";
+      voiceTimer = setInterval(() => {
+        voiceSec++;
+        if (txt) txt.textContent = `녹음 0:${String(voiceSec).padStart(2, "0")}`;
+        if (voiceSec >= 20) stopVoiceRecorder();
+      }, 1000);
+    } catch {
+      if (voiceStream) {
+        voiceStream.getTracks().forEach((t) => t.stop());
+        voiceStream = null;
+      }
+      toast("마이크 권한이 필요해요. 키보드 받아쓰기로 입력해도 좋아요");
+    }
+  }
+
+  if ($("aiParseBtn")) {
+    $("aiParseBtn").onclick = () => {
+      const text = $("aiMealInput").value.trim();
+      if (!text) {
+        toast("먹은 내용을 입력하거나 말하기 버튼을 눌러 주세요");
+        $("aiMealInput").focus();
+        return;
+      }
+      runAiMealParse({ text });
+    };
+  }
+  if ($("voiceBtn")) {
+    $("voiceBtn").onclick = toggleVoiceRecorder;
+  }
+  if ($("aiPreview")) {
+    $("aiPreview").addEventListener("change", (e) => {
+      const chk = e.target.closest("[data-aicheck]");
+      if (chk) {
+        const idx = Number(chk.dataset.aicheck);
+        if (S.aiItems[idx]) S.aiItems[idx].checked = chk.checked;
+        renderAiPreview();
+        return;
+      }
+      const sel = e.target.closest("[data-aimeal]");
+      if (sel) {
+        const idx = Number(sel.dataset.aimeal);
+        if (S.aiItems[idx]) S.aiItems[idx].meal = sel.value;
+      }
+    });
+    $("aiPreview").addEventListener("click", (e) => {
+      if (e.target.closest("#aiCancelBtn")) {
+        S.aiItems = [];
+        S.aiTranscript = "";
+        renderAiPreview();
+        return;
+      }
+      if (e.target.closest("#aiConfirmBtn")) {
+        const picked = S.aiItems.filter((x) => x.checked);
+        if (!picked.length) return;
+        const d = getCurrentDay();
+        d.items = [
+          ...d.items,
+          ...picked.map((it) => ({
+            id: uid8(),
+            meal: it.meal || S.meal,
+            name: it.name,
+            label: it.label || "1인분",
+            q: 1,
+            kcal: r1(it.kcal),
+            p: r1(it.p),
+            c: r1(it.c),
+            f: r1(it.f),
+          })),
+        ];
+        S.logsMap.set(S.date, d);
+        S.aiItems = [];
+        S.aiTranscript = "";
+        if ($("aiMealInput")) $("aiMealInput").value = "";
+        renderAiPreview();
+        saveCurrentDay();
+        render();
+        toast(
+          !d.day_type
+            ? `${picked.length}개 음식을 기록했어요. 오늘 운동 여부도 선택해 주세요`
+            : `${picked.length}개 음식을 기록했어요`
+        );
+      }
+    });
+  }
+
   // Club actions
   const copyInviteCode = async () => {
     const code = S.group?.code;
@@ -1529,6 +1950,7 @@
 
   // Settings actions
   $("openSettings").onclick = openSettings;
+  if ($("openSettingsIcon")) $("openSettingsIcon").onclick = openSettings;
   $("closeSettings").onclick = closeSettings;
   $("settingsBg").onclick = closeSettings;
   $("closeMemberSheet").onclick = closeMemberSheet;
@@ -1618,32 +2040,6 @@
     if (tok) callRpc("rpc_logout", { p_token: tok }).catch(() => {});
     toast("로그아웃했어요");
   };
-
-  /* ---------- Collapsible Sections ---------- */
-  (function initCollapsible() {
-    let saved = {};
-    try { saved = JSON.parse(localStorage.getItem("marry_me_collapsed") || "{}"); } catch {}
-    document.querySelectorAll(".sec").forEach((sec) => {
-      const h = sec.querySelector("h2");
-      const key = h.firstChild.nodeValue.trim();
-      const t = document.createElement("span");
-      t.className = "ttl";
-      t.textContent = key;
-      h.firstChild.replaceWith(t);
-      h.setAttribute("role", "button");
-      h.tabIndex = 0;
-      const set = (c) => { sec.classList.toggle("collapsed", c); h.setAttribute("aria-expanded", String(!c)); };
-      set(key in saved ? !!saved[key] : sec.dataset.collapsed === "1");
-      const toggle = () => {
-        const c = !sec.classList.contains("collapsed");
-        set(c);
-        saved[key] = c;
-        try { localStorage.setItem("marry_me_collapsed", JSON.stringify(saved)); } catch {}
-      };
-      h.addEventListener("click", toggle);
-      h.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); } });
-    });
-  })();
 
   /* ---------- Service Worker Registration ---------- */
   if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
