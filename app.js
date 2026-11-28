@@ -704,7 +704,7 @@
     const T = getTargets()[d.day_type || "train"];
     const t = sum(d.items);
 
-    $("userBadge").textContent = nickOf(S.member);
+    if ($("userBadge")) $("userBadge").textContent = nickOf(S.member);
     $("dateLabel").textContent = prettyDate(S.date);
 
     // Plan warning check
@@ -1296,7 +1296,7 @@
   function openMemberSheet(memberId) {
     const m = (S.club.members || []).find((x) => x.id === memberId);
     if (!m) return;
-    $("memberSheetTitle").textContent = `${nickOf(m)}님의 기록${m.is_me ? " (나)" : ""}`;
+    $("memberSheetTitle").textContent = `${nickOf(m)}님의 기록`;
 
     const todayStr = ymd(new Date());
     const todayLog = (m.logs || []).find((l) => l.date === todayStr);
