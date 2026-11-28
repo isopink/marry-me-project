@@ -992,19 +992,16 @@
       const lost = Number(m.est_lost_kg) || 0;
       const streak = calcStreak(m.logs, todayStr);
       const dispName = nickOf(m);
-      const initial = Array.from(dispName || "?")[0];
       const weightText = (m.is_me || m.show_weight) && m.est_current_weight != null
         ? `${m.est_current_weight} → ${m.goal_weight}kg`
         : "비공개";
-      const tag = m.is_me && dispName !== "나" ? `<span class="badge accent">나</span>` : "";
       const streakBadge = streak > 0 ? `<span class="badge good">${flameSvg}${streak}일</span>` : "";
       const lostStr = `${lost > 0 ? "−" : lost < 0 ? "+" : ""}${Math.abs(lost).toFixed(2)}kg`;
       return `
         <button type="button" class="mcard clickable" data-member="${esc(m.id)}">
           <div class="mcard-head">
             <span class="mcard-user">
-              <span class="avatar${m.is_me ? " is-me" : ""}">${esc(initial)}</span>
-              <span class="mcard-name">${esc(dispName)} ${tag}</span>
+              <span class="mcard-name">${esc(dispName)}</span>
             </span>
             <span class="mcard-right">${streakBadge}<strong class="mcard-pct num">${pct}%</strong></span>
           </div>
