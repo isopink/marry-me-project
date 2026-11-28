@@ -13,14 +13,25 @@ const CORS_HEADERS = {
 
 const DAILY_LIMIT = Math.max(1, Number(Deno.env.get("AI_DAILY_LIMIT") || "30"));
 const PREFERRED_MODEL = (Deno.env.get("GEMINI_MODEL") || "").trim();
-const MODEL_CANDIDATES = Array.from(
-  new Set([
-    ...(PREFERRED_MODEL ? [PREFERRED_MODEL] : []),
-    "gemini-3.8-flash",
-    "gemini-3.8-flash-lite",
-    "gemini-2.5-flash",
-  ])
-);
+const DEFAULT_MODEL = PREFERRED_MODEL || "gemini-3.8-flash";
+
+async function discoverFlashModels(apiKey: string): Promise<string[]> {
+  try {
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`);
+    if (!res.ok) return [];
+    const data = await res.json();
+    const list: Array<{ name?: string; supportedGenerationMethods?: string[] }> = Array.isArray(data?.models) ? data.models : [];
+    return list
+      .filter((m) => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes("generateContent"))
+      .map((m) => String(m.name || "").replace(/^models\//, ""))
+      .filter((name) => /flash/i.test(name) && !/image|tts|audio-only|vision/i.test(name))
+      .sort()
+      .reverse()
+      .slice(0, 3);
+  } catch {
+    return [];
+  }
+}
 
 const rateMap = new Map<string, number>();
 
@@ -184,10 +195,16 @@ ${foodsContext}`;
 
   let lastStatus = 502;
   let lastReason = "";
+  const tried = new Set<string>();
+  const queue = [DEFAULT_MODEL];
+  let discovered = false;
 
-  for (const model of MODEL_CANDIDATES) {
+  while (queue.length > 0) {
+    const model = queue.shift()!;
+    if (!model || tried.has(model)) continue;
+    tried.add(model);
+
     const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(geminiKey)}`;
-    const wantsNoThink = /gemini-(2\.5|3)/.test(model);
     const makeBody = (disableThink: boolean) => ({
       systemInstruction: { parts: [{ text: systemPrompt }] },
       contents: [{ role: "user", parts }],
@@ -198,7 +215,7 @@ ${foodsContext}`;
 
     const callOnce = async (disableThink: boolean) => {
       const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), 14000);
+      const timer = setTimeout(() => ctrl.abort(), 22000);
       try {
         return await fetch(geminiUrl, {
           method: "POST",
@@ -212,8 +229,8 @@ ${foodsContext}`;
     };
 
     try {
-      let gRes = await callOnce(wantsNoThink);
-      if (!gRes.ok && gRes.status === 400 && wantsNoThink) {
+      let gRes = await callOnce(true);
+      if (!gRes.ok && gRes.status === 400) {
         gRes = await callOnce(false);
       }
 
@@ -223,11 +240,19 @@ ${foodsContext}`;
         console.error(`Gemini error (${model}, ${gRes.status}):`, errBody);
         try {
           const ej = JSON.parse(errBody);
-          lastReason = String(ej?.error?.message || "").slice(0, 120);
+          lastReason = String(ej?.error?.message || "").slice(0, 140);
         } catch {
-          lastReason = errBody.slice(0, 120);
+          lastReason = errBody.slice(0, 140);
         }
-        if (gRes.status === 404 || gRes.status === 429 || gRes.status === 503) {
+        if (gRes.status === 404 && !discovered) {
+          discovered = true;
+          const liveModels = await discoverFlashModels(geminiKey);
+          for (const lm of liveModels) {
+            if (!tried.has(lm)) queue.push(lm);
+          }
+          continue;
+        }
+        if ((gRes.status === 429 || gRes.status === 503) && queue.length > 0) {
           continue;
         }
         break;
@@ -268,7 +293,11 @@ ${foodsContext}`;
       });
     } catch (err) {
       console.error(`parse-meal fetch error (${model}):`, err);
-      lastReason = err instanceof Error ? err.message : String(err);
+      lastStatus = 504;
+      lastReason = err instanceof Error && err.name === "AbortError"
+        ? "Gemini 응답 시간 초과"
+        : (err instanceof Error ? err.message : String(err));
+      break;
     }
   }
 
