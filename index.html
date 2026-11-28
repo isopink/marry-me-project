@@ -32,7 +32,7 @@
         </div>
         <span class="auth-eyebrow">Marry Me</span>
         <h1>함께 기록하고<br>목표 체중까지</h1>
-        <p>매일 10초 식단 기록부터 클럽 응원까지,<br>가볍고 꾸준하게 이어가요.</p>
+        <p>매일 가볍게 적고 서로 응원해요</p>
       </div>
 
       <div id="authBanner" class="banner" hidden></div>
@@ -40,24 +40,24 @@
       <div class="card auth-card">
         <div class="seg three" id="authTabs" role="tablist" aria-label="시작 방법">
           <button type="button" data-authtab="login" aria-pressed="true">로그인</button>
-          <button type="button" data-authtab="create" aria-pressed="false">새 클럽</button>
-          <button type="button" data-authtab="join" aria-pressed="false">코드 참여</button>
+          <button type="button" data-authtab="create" aria-pressed="false">새로 시작</button>
+          <button type="button" data-authtab="join" aria-pressed="false">참여하기</button>
         </div>
 
         <!-- Login Form -->
         <form id="loginForm" class="form">
-          <label class="wide">초대 코드<input id="l_code" required autocomplete="off" autocapitalize="characters" placeholder="예: MM4829"></label>
+          <label class="wide">방 번호<input id="l_code" required autocomplete="off" autocapitalize="characters" placeholder="예: MM4829"></label>
           <label class="half">닉네임<input id="l_name" required maxlength="20" placeholder="가입한 닉네임"></label>
-          <label class="half">PIN (4~6자리)<input id="l_pin" type="password" inputmode="numeric" pattern="[0-9]{4,6}" minlength="4" maxlength="6" required placeholder="숫자 4~6자리"></label>
+          <label class="half">비밀번호<input id="l_pin" type="password" inputmode="numeric" pattern="[0-9]{4,6}" minlength="4" maxlength="6" required placeholder="숫자 4~6자리"></label>
           <div class="actions"><button type="submit" class="primary full" id="loginSubmit">로그인</button></div>
         </form>
 
         <!-- Signup (Create / Join) Form -->
         <form id="signupForm" class="form" hidden>
-          <label class="wide" id="s_club_name_wrap">클럽 이름<input id="s_club_name" maxlength="30" placeholder="예: Marry Me 팀 (비우면 자동 지정)"></label>
-          <label class="wide" id="s_code_wrap" hidden>초대 코드<input id="s_code" autocomplete="off" autocapitalize="characters" placeholder="친구에게 받은 초대 코드"></label>
-          <label class="half">닉네임<input id="s_name" required maxlength="20" placeholder="클럽에서 쓸 닉네임"></label>
-          <label class="half">PIN (4~6자리)<input id="s_pin" type="password" inputmode="numeric" pattern="[0-9]{4,6}" minlength="4" maxlength="6" required placeholder="숫자 4~6자리"></label>
+          <label class="wide" id="s_club_name_wrap">모임 이름<input id="s_club_name" maxlength="30" placeholder="예: 여름까지 -5kg (비워도 돼요)"></label>
+          <label class="wide" id="s_code_wrap" hidden>방 번호<input id="s_code" autocomplete="off" autocapitalize="characters" placeholder="친구에게 받은 방 번호"></label>
+          <label class="half">닉네임<input id="s_name" required maxlength="20" placeholder="사용할 닉네임"></label>
+          <label class="half">비밀번호<input id="s_pin" type="password" inputmode="numeric" pattern="[0-9]{4,6}" minlength="4" maxlength="6" required placeholder="숫자 4~6자리"></label>
           <label class="half">성별
             <select id="s_sex">
               <option value="male">남성</option>
@@ -68,18 +68,18 @@
           <label class="half">현재 체중 (kg)<input id="s_weight" inputmode="decimal" required placeholder="예: 95"></label>
           <label class="half">목표 체중 (kg)<input id="s_goal_weight" inputmode="decimal" required placeholder="예: 80"></label>
           <label class="wide">목표 기한<input id="s_goal_date" type="date" required></label>
-          <label class="check wide"><input type="checkbox" id="s_show_weight"> 클럽에 내 체중 숫자 공개 (기본 비공개)</label>
+          <label class="check wide"><input type="checkbox" id="s_show_weight"> 내 체중 숫자 공개하기</label>
           <div id="signupPreview" class="wide plan-preview" hidden></div>
           <div id="signupWarn" class="wide warn-box" hidden></div>
-          <div class="actions"><button type="submit" class="primary full" id="signupSubmit">클럽 만들고 시작하기</button></div>
+          <div class="actions"><button type="submit" class="primary full" id="signupSubmit">시작하기</button></div>
         </form>
       </div>
 
       <!-- Hot Clubs Leaderboard -->
       <div class="card lb-card" id="hotClubsCard">
         <div class="card-head">
-          <h3>지금 핫한 클럽</h3>
-          <span class="head-sub">최근 7일 기준</span>
+          <h3>인기 모임</h3>
+          <span class="head-sub">최근 7일</span>
         </div>
         <div id="hotClubsList"><div class="empty">불러오는 중...</div></div>
       </div>
@@ -283,15 +283,15 @@
           <div class="card club-header-card">
             <div class="club-title-row">
               <div>
-                <h2 class="page-title">우리 클럽</h2>
+                <h2 class="page-title">우리 모임</h2>
                 <div class="club-sub" id="clubSub">불러오는 중...</div>
               </div>
               <button type="button" class="icon-btn soft" id="refreshClubBtn" aria-label="새로고침">
                 <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/><path d="M21 3v5h-5"/></svg>
               </button>
             </div>
-            <button type="button" class="code-pill full" id="copyCodeBtn" aria-label="초대 코드 복사">
-              <span>초대 코드 복사</span>
+            <button type="button" class="code-pill full" id="copyCodeBtn" aria-label="초대 링크 복사">
+              <span>친구 초대 링크 복사</span>
               <span class="code-right">
                 <b class="num" id="clubCode">—</b>
                 <svg class="ic ic-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
@@ -303,7 +303,7 @@
 
           <div class="card members-wrap">
             <div class="card-head">
-              <h3>멤버 진행률</h3>
+              <h3>함께하는 멤버</h3>
             </div>
             <div id="clubMembers" class="club-grid"></div>
           </div>
@@ -312,7 +312,7 @@
 
           <div class="card cheer-card">
             <div class="card-head">
-              <h3>응원 한 줄</h3>
+              <h3>응원 남기기</h3>
             </div>
             <form id="cheerForm" class="cheer-form">
               <select id="cheerTo" aria-label="받는 사람"></select>
@@ -424,7 +424,7 @@
           <path d="M22 21v-2a4 4 0 0 0-3-3.87"/>
           <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
         </svg>
-        <span>클럽</span>
+        <span>모임</span>
       </button>
       <button type="button" class="tab-btn" data-tab="records">
         <svg class="tab-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -447,7 +447,7 @@
       </div>
       <form class="form" id="targetForm">
         <h4>프로필 및 목표</h4>
-        <label class="wide">활동 닉네임<input id="p_nickname" maxlength="20" placeholder="클럽에 표시할 닉네임 (실명 대신 표시돼요)"></label>
+        <label class="wide">활동 닉네임<input id="p_nickname" maxlength="20" placeholder="모임에 표시할 닉네임"></label>
         <label class="half">성별
           <select id="p_sex">
             <option value="male">남성</option>
@@ -459,7 +459,7 @@
         <label class="half">목표 체중 kg<input id="w_goal" inputmode="decimal"></label>
         <label class="half">시작일<input id="p_start_date" type="date"></label>
         <label class="half">목표 기한<input id="p_goal_date" type="date"></label>
-        <label class="check wide"><input type="checkbox" id="p_show_weight"> 클럽 멤버에게 내 체중 숫자 공개</label>
+        <label class="check wide"><input type="checkbox" id="p_show_weight"> 내 체중 숫자 공개하기</label>
         <div class="wide"><button type="button" class="tinted full" id="recalcBtn">신체와 기한으로 칼로리 자동 계산</button></div>
         <div id="settingsWarn" class="wide warn-box" hidden></div>
 
@@ -488,10 +488,10 @@
       </div>
 
       <div class="sheet-sec">
-        <h4>계정 및 클럽</h4>
+        <h4>내 모임</h4>
         <div class="account-info" id="accountInfo"></div>
         <div class="sheet-btn-row">
-          <button type="button" class="ghost grow" id="settingsCopyCode">초대 코드 복사</button>
+          <button type="button" class="ghost grow" id="settingsCopyCode">초대 링크 복사</button>
           <button type="button" class="ghost danger grow" id="logoutBtn">로그아웃</button>
         </div>
       </div>

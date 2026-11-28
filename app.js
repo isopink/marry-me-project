@@ -232,7 +232,9 @@
     ? window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY)
     : null;
 
-  const isDemo = new URLSearchParams(location.search).get("demo") === "1";
+  const urlParams = new URLSearchParams(location.search);
+  const isDemo = urlParams.get("demo") === "1";
+  const inviteCodeParam = (urlParams.get("code") || "").trim().toUpperCase().slice(0, 16);
 
   /* ---------- App State ---------- */
   const S = {
@@ -958,7 +960,7 @@
 
     $("clubLeaderboard").innerHTML = `
       <div class="card-head">
-        <h3>주간 리더보드</h3>
+        <h3>이번 주 순위</h3>
         <span class="head-sub">이번 주</span>
       </div>
       ${weekStats.map((w, idx) => `
@@ -976,7 +978,7 @@
     // Cheer target dropdown
     const prevVal = $("cheerTo").value;
     const others = members.filter((m) => !m.is_me);
-    $("cheerTo").innerHTML = `<option value="">클럽 전체</option>` + others.map((m) => `<option value="${esc(m.id)}">${esc(nickOf(m))}에게</option>`).join("");
+    $("cheerTo").innerHTML = `<option value="">모임 전체</option>` + others.map((m) => `<option value="${esc(m.id)}">${esc(nickOf(m))}에게</option>`).join("");
     if ([...$("cheerTo").options].some((o) => o.value === prevVal)) $("cheerTo").value = prevVal;
 
     // Cheers feed
@@ -1203,7 +1205,7 @@
     try {
       const list = await callRpc("rpc_get_hot_clubs", { p_limit: 5, p_today: ymd(new Date()) });
       if (!Array.isArray(list) || !list.length) {
-        el.innerHTML = `<div class="empty">아직 활동 중인 클럽이 없어요. 첫 클럽을 만들어 보세요!</div>`;
+        el.innerHTML = `<div class="empty">아직 활동 중인 모임이 없어요</div>`;
         return;
       }
       el.innerHTML = list.map((c, idx) => {
@@ -1222,15 +1224,23 @@
         `;
       }).join("");
     } catch {
-      el.innerHTML = `<div class="empty">아직 활동 중인 클럽이 없어요.</div>`;
+      el.innerHTML = `<div class="empty">아직 활동 중인 모임이 없어요</div>`;
     }
   }
 
   function showAuth(bannerMsg = "") {
     $("appView").hidden = true;
     $("authView").hidden = false;
+    if (inviteCodeParam) {
+      if ($("s_code") && !$("s_code").value) $("s_code").value = inviteCodeParam;
+      if ($("l_code") && !$("l_code").value) $("l_code").value = inviteCodeParam;
+      if (S.authTab === "login") S.authTab = "join";
+    }
     if (bannerMsg) {
       $("authBanner").textContent = bannerMsg;
+      $("authBanner").hidden = false;
+    } else if (inviteCodeParam) {
+      $("authBanner").textContent = `방 번호 ${inviteCodeParam}로 초대받았어요. 닉네임과 비밀번호만 입력해 주세요!`;
       $("authBanner").hidden = false;
     } else {
       $("authBanner").hidden = true;
@@ -1271,7 +1281,7 @@
     $("s_club_name_wrap").hidden = tab !== "create";
     $("s_code_wrap").hidden = tab !== "join";
     $("s_code").required = tab === "join";
-    $("signupSubmit").textContent = tab === "join" ? "클럽 참여하고 시작하기" : "클럽 만들고 시작하기";
+    $("signupSubmit").textContent = tab === "join" ? "참여하고 시작하기" : "시작하기";
     if (!isLogin) {
       if (!$("s_goal_date").value) $("s_goal_date").value = shift(ymd(new Date()), 90);
       updateSignupPreview();
@@ -1348,7 +1358,7 @@
     const name = $("l_name").value.trim();
     const pin = $("l_pin").value.trim();
     if (!code || !name || !/^\d{4,6}$/.test(pin)) {
-      toast("초대 코드, 닉네임, PIN(숫자 4~6자리)을 확인해 주세요");
+      toast("방 번호, 닉네임, 비밀번호(숫자 4~6자리)를 확인해 주세요");
       return;
     }
     const btn = $("loginSubmit");
@@ -1385,7 +1395,7 @@
     const showWeight = $("s_show_weight").checked;
 
     if (!code || !name || !/^\d{4,6}$/.test(pin)) {
-      toast("닉네임과 PIN(숫자 4~6자리)을 입력해 주세요");
+      toast("닉네임과 비밀번호(숫자 4~6자리)를 입력해 주세요");
       return;
     }
     if (heightCm < 100 || heightCm > 250 || startWeight < 30 || startWeight > 300 || goalWeight < 30 || goalWeight > 300) {
@@ -1426,7 +1436,7 @@
       const res = await callRpc(rpcName, payload);
       saveSession(res.token);
       await loadMe(res.token);
-      toast(isJoin ? "클럽에 참여했어요!" : `클럽이 생성됐어요! 초대 코드: ${res.group.code}`);
+      toast(isJoin ? "모임에 참여했어요!" : `모임이 만들어졌어요! 방 번호: ${res.group.code}`);
     } catch (err) {
       if (err.message === "SCHEMA_MISSING") {
         showAuth("Supabase에 schema.sql을 먼저 실행해 주세요.");
@@ -1990,11 +2000,16 @@
   const copyInviteCode = async () => {
     const code = S.group?.code;
     if (!code) return;
+    const shareUrl = location.protocol.startsWith("http")
+      ? `${location.origin}${location.pathname}?code=${encodeURIComponent(code)}`
+      : code;
     try {
-      await navigator.clipboard.writeText(code);
-      toast(`초대 코드 ${code} 복사했어요`);
+      await navigator.clipboard.writeText(shareUrl);
+      toast(location.protocol.startsWith("http")
+        ? `초대 링크를 복사했어요 (방 번호: ${code})`
+        : `방 번호 ${code} 복사했어요`);
     } catch {
-      toast(`초대 코드: ${code}`);
+      toast(`방 번호: ${code}`);
     }
   };
   $("copyCodeBtn").onclick = copyInviteCode;
