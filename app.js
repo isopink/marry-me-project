@@ -683,7 +683,7 @@
             : `<div class="item"><button type="button" class="nm" data-edit="${esc(i.id)}" aria-label="${esc(i.name)} 수정">${esc(i.name)}<small>${esc(i.label || "")} · 단 ${r1(i.p)} 탄 ${r1(i.c)} 지 ${r1(i.f)}</small></button><span class="k">${fmt(i.kcal)}</span><button type="button" class="x" data-del="${esc(i.id)}" aria-label="${esc(i.name)} 삭제">×</button></div>`
         ).join("")}</div>`;
       }).join("")
-      : `<div class="empty">아직 기록이 없어요</div>`;
+      : `<div class="empty">아직 공복 유지 중... 진짜 안 먹은 거 맞지? 👀</div>`;
 
     renderReco();
     renderProgress();
@@ -785,8 +785,8 @@
     if (winner) {
       $("clubWinner").innerHTML = `
         <div>
-          <div class="wt">오늘의 승자</div>
-          <div class="wn">🏆 ${esc(winner.member.name)}</div>
+          <div class="wt">👑 오늘 제일 독한 인간</div>
+          <div class="wn">${esc(winner.member.name)}</div>
         </div>
         <div class="ws num">
           <div>${fmt(winner.kcal)} / ${fmt(winner.target.kcal)} kcal</div>
@@ -796,10 +796,10 @@
     } else {
       $("clubWinner").innerHTML = `
         <div>
-          <div class="wt">오늘의 승자</div>
-          <div class="wn" style="font-size:16px;color:var(--muted)">아직 오늘 기록이 없어요</div>
+          <div class="wt">👑 오늘 제일 독한 인간</div>
+          <div class="wn" style="font-size:17px">아직 다들 눈치 보는 중 👀</div>
         </div>
-        <div class="ws">첫 기록을 남겨 보세요</div>
+        <div class="ws">첫 기록 박제 ㄱㄱ</div>
       `;
     }
 
@@ -838,7 +838,7 @@
     })).sort((a, b) => (b.weekLostKg - a.weekLostKg) || (b.compliantDays - a.compliantDays) || (b.loggedDays - a.loggedDays));
 
     $("clubLeaderboard").innerHTML = `
-      <h3>주간 리더보드 <span>이번 주 (월~일)</span></h3>
+      <h3>🏆 이번 주 지방 사냥꾼 <span>이번 주 (월~일)</span></h3>
       ${weekStats.map((w, idx) => `
         <div class="lb-row">
           <div class="lb-rank num">${idx + 1}</div>
