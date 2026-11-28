@@ -430,7 +430,7 @@
       },
     ],
     cheers: [
-      { id: "c1", from_member: "m-friend", from_name: "친구", to_member: "m-me", to_name: "나", text: "오늘 단백질 잘 챙기자! 화이팅 💪", created_at: new Date(Date.now() - 3600000).toISOString() },
+      { id: "c1", from_member: "m-friend", from_name: "친구", to_member: "m-me", to_name: "나", text: "오늘 단백질 목표 꼭 채우자!", created_at: new Date(Date.now() - 3600000).toISOString() },
     ],
   };
 
@@ -713,7 +713,7 @@
     const wp = computeWeightProgress();
     const el = $("lostTotal");
     el.innerHTML = `${wp.estLostKg < -0.005 ? "+" : ""}${Math.abs(wp.estLostKg).toFixed(2)}<small>kg</small>`;
-    el.style.color = wp.estLostKg < -0.005 ? "var(--over)" : "";
+    el.style.color = wp.estLostKg < -0.005 ? "var(--red)" : "";
 
     $("wSub").textContent = wp.weighIns.length ? `체중 기록 ${wp.weighIns.length}회` : `목표 ${S.member.goal_weight}kg`;
     $("wstats").innerHTML = `
@@ -739,11 +739,11 @@
     const last = L[L.length - 1];
 
     $("wchart").innerHTML = `<svg class="wchart" viewBox="0 0 ${W} ${H}" role="img" aria-label="체중 변화: ${L[0].w}kg → ${last.w}kg">
-      ${ticks.map((v) => `<line x1="${pl}" x2="${W - pr}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--rule)" stroke-width="1"/><text x="${pl - 6}" y="${Y(v) + 4}" text-anchor="end">${v}</text>`).join("")}
-      <path d="${area}" fill="var(--accent)" fill-opacity=".12"/>
-      <path d="${path}" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
-      ${L.map((p) => `<circle cx="${X(p.date)}" cy="${Y(p.w)}" r="2.5" fill="var(--accent)"/>`).join("")}
-      <circle cx="${X(last.date)}" cy="${Y(last.w)}" r="5" fill="var(--card)" stroke="var(--accent)" stroke-width="2.5"/>
+      ${ticks.map((v) => `<line x1="${pl}" x2="${W - pr}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--border)" stroke-width="1"/><text x="${pl - 6}" y="${Y(v) + 4}" text-anchor="end">${v}</text>`).join("")}
+      <path d="${area}" fill="var(--blue)" fill-opacity=".14"/>
+      <path d="${path}" fill="none" stroke="var(--blue)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+      ${L.map((p) => `<circle cx="${X(p.date)}" cy="${Y(p.w)}" r="2.5" fill="var(--blue)"/>`).join("")}
+      <circle cx="${X(last.date)}" cy="${Y(last.w)}" r="5" fill="var(--bg-card)" stroke="var(--green)" stroke-width="2.5"/>
       <text x="${pl}" y="${H - 6}">${lab(L[0].date)}</text>
       <text x="${W - pr}" y="${H - 6}" text-anchor="end">${lab(last.date)}</text>
     </svg>`;
@@ -780,13 +780,15 @@
     $("clubCode").textContent = S.group.code;
     $("clubSub").textContent = `${S.group.name ? S.group.name + " · " : ""}${members.length}명 참여 중`;
 
-    // Today's winner
+    // Today's winner (no emojis — Lucide-style SVG icons only)
+    const trophySvg = `<svg class="ic ic-sm" viewBox="0 0 24 24" fill="none" stroke="var(--blue)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>`;
+    const flameSvg = `<svg class="ic ic-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2c.5 4-2 6-2 10a4 4 0 0 0 8 0c0-3-2-5-2-8 2 1 5 4 5 9a9 9 0 1 1-18 0c0-4 2.5-7 5-9 .5 2 1.5 3 2 3 0-2 .5-4 2-5z"/></svg>`;
     const winner = calcTodayWinner(members, todayStr);
     if (winner) {
       $("clubWinner").innerHTML = `
         <div>
-          <div class="wt">오늘의 승자</div>
-          <div class="wn">🏆 ${esc(winner.member.name)}</div>
+          <div class="wt">${trophySvg}<span>TODAY'S LEADER</span></div>
+          <div class="wn">${esc(winner.member.name)}</div>
         </div>
         <div class="ws num">
           <div>${fmt(winner.kcal)} / ${fmt(winner.target.kcal)} kcal</div>
@@ -796,8 +798,8 @@
     } else {
       $("clubWinner").innerHTML = `
         <div>
-          <div class="wt">오늘의 승자</div>
-          <div class="wn" style="font-size:16px;color:var(--muted)">아직 오늘 기록이 없어요</div>
+          <div class="wt">${trophySvg}<span>TODAY'S LEADER</span></div>
+          <div class="wn" style="font-size:15px;color:var(--muted)">아직 오늘 기록이 없어요</div>
         </div>
         <div class="ws">첫 기록을 남겨 보세요</div>
       `;
@@ -812,8 +814,8 @@
       const weightText = (m.is_me || m.show_weight) && m.est_current_weight != null
         ? `${m.est_current_weight}kg → ${m.goal_weight}kg${m.is_me && !m.show_weight ? " (비공개)" : ""}`
         : "체중 비공개";
-      const tag = m.is_me ? `<span class="badge accent">나</span>` : `<span class="badge">기록 보기</span>`;
-      const streakBadge = streak > 0 ? `<span class="badge good">🔥 ${streak}일 연속</span>` : "";
+      const tag = m.is_me ? `<span class="badge accent">ME</span>` : `<span class="badge">VIEW</span>`;
+      const streakBadge = streak > 0 ? `<span class="badge good">${flameSvg}${streak}D</span>` : "";
       const lostStr = `${lost > 0 ? "−" : lost < 0 ? "+" : ""}${Math.abs(lost).toFixed(2)} kg`;
       return `
         <button type="button" class="mcard clickable" data-member="${esc(m.id)}">
@@ -823,7 +825,7 @@
           </div>
           <div class="pbar"><i style="width:${pct}%"></i></div>
           <div class="mcard-meta num">
-            <span>추정 감량 ${lostStr}</span>
+            <span>EST. LOSS ${lostStr}</span>
             <span>${esc(weightText)}</span>
           </div>
         </button>
@@ -838,12 +840,12 @@
     })).sort((a, b) => (b.weekLostKg - a.weekLostKg) || (b.compliantDays - a.compliantDays) || (b.loggedDays - a.loggedDays));
 
     $("clubLeaderboard").innerHTML = `
-      <h3>주간 리더보드 <span>이번 주 (월~일)</span></h3>
+      <h3><span class="ttl-in">주간 리더보드</span><span>WEEKLY (MON–SUN)</span></h3>
       ${weekStats.map((w, idx) => `
         <div class="lb-row">
-          <div class="lb-rank num">${idx + 1}</div>
+          <div class="lb-rank${idx === 0 ? " top1" : ""}">#${idx + 1}</div>
           <div>
-            <div><strong>${esc(w.member.name)}</strong>${w.streak > 0 ? ` <span class="lb-sub">🔥 ${w.streak}일</span>` : ""}</div>
+            <div><strong>${esc(w.member.name)}</strong>${w.streak > 0 ? ` <span class="lb-sub">${w.streak}일 연속</span>` : ""}</div>
             <div class="lb-sub num">목표 준수 ${w.compliantDays}일 · 기록 ${w.loggedDays}일</div>
           </div>
           <div class="lb-val num">${w.weekLostKg > 0 ? "−" : w.weekLostKg < 0 ? "+" : ""}${Math.abs(w.weekLostKg).toFixed(2)} kg</div>
@@ -1080,12 +1082,12 @@
         return;
       }
       el.innerHTML = list.map((c, idx) => {
-        const medal = idx === 0 ? "🥇" : idx === 1 ? "🥈" : idx === 2 ? "🥉" : String(idx + 1);
+        const rankLabel = `#${idx + 1}`;
         const lost = Number(c.total_lost_kg) || 0;
         const lostStr = `${lost > 0 ? "−" : lost < 0 ? "+" : ""}${Math.abs(lost).toFixed(2)} kg`;
         return `
           <div class="lb-row">
-            <div class="lb-rank num">${medal}</div>
+            <div class="lb-rank${idx === 0 ? " top1" : ""}">${rankLabel}</div>
             <div>
               <div><strong>${esc(c.club_name)}</strong></div>
               <div class="lb-sub num">${c.member_count}명 · 최근 7일 기록 ${c.week_logs}회</div>
