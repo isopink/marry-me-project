@@ -126,7 +126,17 @@
               <button type="button" class="step-back" id="step2Back">← 이전</button>
               <span class="step-badge num">2 / 2</span>
             </div>
-            <h4 class="step-q">목표를 알려 주세요</h4>
+            <h4 class="step-q">어떤 목표인가요?</h4>
+            <div class="goal-pick" id="goalModeCards" role="group" aria-label="목표 선택">
+              <button type="button" class="goal-opt" data-goalmode="cut" aria-pressed="true">
+                <strong>다이어트</strong>
+                <span>체중 감량</span>
+              </button>
+              <button type="button" class="goal-opt" data-goalmode="bulk" aria-pressed="false">
+                <strong>벌크업</strong>
+                <span>근육 증량</span>
+              </button>
+            </div>
             <div class="form">
               <label class="half">성별
                 <select id="s_sex">
@@ -503,6 +513,12 @@
       </div>
       <form class="form" id="targetForm">
         <h4>내 목표</h4>
+        <label class="wide">목표 방식
+          <select id="p_goal_mode">
+            <option value="cut">다이어트 (감량)</option>
+            <option value="bulk">벌크업 (증량)</option>
+          </select>
+        </label>
         <label class="half">목표 체중 kg<input id="w_goal" inputmode="decimal"></label>
         <label class="half">목표 기한<input id="p_goal_date" type="date"></label>
         <label class="check wide"><input type="checkbox" id="p_show_weight"> 내 체중 숫자 공개하기</label>

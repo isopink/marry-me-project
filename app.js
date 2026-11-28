@@ -187,17 +187,19 @@
   /* ---------- BMR / TDEE / Calorie Target Auto-Calculation (Cut & Bulk) ---------- */
   function isBulkMember(m) {
     if (!m) return false;
-    if (m.goal_mode === "bulk") return true;
+    const explicit = m.settings?.goal_mode || m.goal_mode;
+    if (explicit === "bulk") return true;
+    if (explicit === "cut") return false;
     const sw = Number(m.start_weight);
     const gw = Number(m.goal_weight);
     return Number.isFinite(sw) && Number.isFinite(gw) && gw > sw;
   }
 
-  function calcPlan({ sex, heightCm, startWeight, goalWeight, startDate, goalDate }) {
+  function calcPlan({ sex, heightCm, startWeight, goalWeight, startDate, goalDate, goalMode }) {
     const h = Number(heightCm) || 170;
     const sw = Number(startWeight) || 70;
     const gw = Number(goalWeight) || sw;
-    const isBulk = gw > sw;
+    const isBulk = goalMode ? goalMode === "bulk" : gw > sw;
     const age = 30; // standard default when age is not collected
     const bmr = sex === "female"
       ? (10 * sw + 6.25 * h - 5 * age - 161)
@@ -278,6 +280,7 @@
   const S = {
     authTab: "login",
     signupStep: 1,
+    signupGoalMode: "cut",
     clubMode: null, // null | "solo" | "join"
     tab: "home",
     token: null,
@@ -356,7 +359,7 @@
 
     const startW = Number(S.member?.start_weight) || 80;
     const goalW = Number(S.member?.goal_weight) || 70;
-    const isBulk = goalW > startW;
+    const isBulk = isBulkMember(S.member);
     const lastW = weighIns.length ? weighIns[weighIns.length - 1] : null;
     const anchor = lastW || { date: "", w: startW };
 
@@ -1353,6 +1356,7 @@
   function renderSettingsForm() {
     if (!S.member) return;
     if (document.activeElement?.form !== $("targetForm")) {
+      if ($("p_goal_mode")) $("p_goal_mode").value = isBulkMember(S.member) ? "bulk" : "cut";
       if ($("p_nickname")) $("p_nickname").value = S.member.settings?.nickname || "";
       $("p_sex").value = S.member.sex || "male";
       $("p_height").value = S.member.height_cm ?? "";
@@ -1635,10 +1639,11 @@
       goalWeight: gw,
       startDate: ymd(new Date()),
       goalDate: gd,
+      goalMode: S.signupGoalMode,
     });
     $("signupPreview").hidden = false;
     $("signupPreview").innerHTML = `
-      <div><b>${plan.isBulk ? "벌크업 플랜" : "감량 플랜"}</b> (BMR 약 ${fmt(plan.bmr)} kcal, ${plan.days}일)</div>
+      <div><b>${plan.isBulk ? "벌크업 플랜" : "다이어트 플랜"}</b> (BMR 약 ${fmt(plan.bmr)} kcal, ${plan.days}일)</div>
       <div>운동한 날 목표: <b>${fmt(plan.targets.train.kcal)} kcal</b> (단 ${plan.targets.train.p}g / 탄 ${plan.targets.train.c}g / 지 ${plan.targets.train.f}g)</div>
       <div>쉬는 날 목표: <b>${fmt(plan.targets.rest.kcal)} kcal</b> (단 ${plan.targets.rest.p}g / 탄 ${plan.targets.rest.c}g / 지 ${plan.targets.rest.f}g)</div>
     `;
@@ -1700,6 +1705,18 @@
     $(id)?.addEventListener("input", syncAuthReveals);
     $(id)?.addEventListener("change", syncAuthReveals);
   });
+
+  if ($("goalModeCards")) {
+    $("goalModeCards").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-goalmode]");
+      if (!b) return;
+      S.signupGoalMode = b.dataset.goalmode === "bulk" ? "bulk" : "cut";
+      $("goalModeCards").querySelectorAll("[data-goalmode]").forEach((btn) => {
+        btn.setAttribute("aria-pressed", String(btn.dataset.goalmode === S.signupGoalMode));
+      });
+      updateSignupPreview();
+    });
+  }
 
   ["s_sex", "s_height", "s_weight", "s_goal_weight", "s_goal_date"].forEach((id) => {
     $(id).addEventListener("input", () => { updateSignupPreview(); syncAuthReveals(); });
@@ -1880,8 +1897,18 @@
       return;
     }
 
-    const plan = calcPlan({ sex, heightCm, startWeight, goalWeight, startDate, goalDate });
+    if (S.signupGoalMode === "cut" && goalWeight > startWeight) {
+      toast("다이어트 목표는 목표 체중이 현재 체중보다 낮아야 해요. 벌크업을 원하시면 위에서 벌크업을 선택해 주세요");
+      return;
+    }
+    if (S.signupGoalMode === "bulk" && goalWeight < startWeight) {
+      toast("벌크업 목표는 목표 체중이 현재 체중보다 높아야 해요. 다이어트를 원하시면 위에서 다이어트를 선택해 주세요");
+      return;
+    }
+
+    const plan = calcPlan({ sex, heightCm, startWeight, goalWeight, startDate, goalDate, goalMode: S.signupGoalMode });
     const settings = {
+      goal_mode: S.signupGoalMode,
       foods: DEFAULT_FOODS.slice(),
       targets: plan.targets,
       tdee: plan.tdee,
@@ -1906,7 +1933,7 @@
         p_show_weight: showWeight,
         p_settings: settings,
       };
-      if (!isJoin) basePayload.p_club_name = `${name}의 다이어트`;
+      if (!isJoin) basePayload.p_club_name = S.signupGoalMode === "bulk" ? `${name}의 벌크업` : `${name}의 다이어트`;
 
       let res;
       try {
@@ -2810,6 +2837,7 @@
       goalWeight: num($("w_goal").value),
       startDate: $("p_start_date").value,
       goalDate: $("p_goal_date").value,
+      goalMode: $("p_goal_mode")?.value || undefined,
     });
     $("tdee_train").value = plan.tdee.train;
     $("tdee_rest").value = plan.tdee.rest;
@@ -2837,8 +2865,10 @@
       f: num($(`${dt}_f`).value),
     });
     const nextNickname = $("p_nickname") ? $("p_nickname").value.trim().slice(0, 20) : "";
+    const nextGoalMode = $("p_goal_mode")?.value === "bulk" ? "bulk" : "cut";
     const nextSettings = {
       ...(S.member.settings || {}),
+      goal_mode: nextGoalMode,
       nickname: nextNickname || null,
       foods: getFoods(),
       targets: { train: g("train"), rest: g("rest") },

@@ -2955,3 +2955,42 @@ button.brand:active {
   gap: 10px;
   font-weight: 700;
 }
+
+/* ---------- Goal Mode Picker (Signup) ---------- */
+.goal-pick {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.goal-opt {
+  padding: 16px 14px;
+  border-radius: 18px;
+  background: var(--fill);
+  border: 2px solid transparent;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  transition: background 0.16s ease, border-color 0.16s ease, transform 0.12s ease;
+}
+.goal-opt:active {
+  transform: scale(0.97);
+}
+.goal-opt strong {
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--ink);
+}
+.goal-opt span {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.goal-opt[aria-pressed="true"] {
+  background: var(--red-soft);
+  border-color: var(--red);
+}
+.goal-opt[aria-pressed="true"] strong {
+  color: var(--red);
+}
