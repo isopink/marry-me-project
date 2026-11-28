@@ -1,0 +1,1639 @@
+/* Marry Me (marry-me-project) — Main Application Logic */
+(() => {
+  "use strict";
+
+  const CFG = window.APP_CONFIG || {};
+  const KCAL_PER_KG = 7700;
+  const SESSION_KEY = "marry_me_session_v1";
+  const MEALS = [["b", "아침"], ["l", "점심"], ["d", "저녁"], ["s", "간식"]];
+  const MACROS = [["p", "단백질"], ["c", "탄수화물"], ["f", "지방"]];
+  const WD = "일월화수목금토";
+  const WD3 = ["일", "월", "화", "수", "목", "금", "토"];
+  const MON = ["1월", "2월", "3월", "4월", "5월", "6월", "7월", "8월", "9월", "10월", "11월", "12월"];
+
+  const DEFAULT_FOODS = [
+    { id: "rice", name: "집 밥", unit: "100g", kcal: 145, p: 3.3, c: 31, f: 1 },
+    { id: "hetbahn", name: "햇반", unit: "210g", kcal: 305, p: 7, c: 65, f: 2 },
+    { id: "chicken", name: "닭가슴살", unit: "1팩", kcal: 136, p: 29.3, c: 0.9, f: 1.5 },
+    { id: "egg", name: "계란", unit: "1개", kcal: 72, p: 6.3, c: 0.4, f: 4.8 },
+    { id: "yogurt", name: "요거트", unit: "1컵 (90g)", kcal: 61, p: 6, c: 5, f: 1.9 },
+    { id: "banana", name: "바나나", unit: "1개", kcal: 107, p: 1.3, c: 27, f: 0.4 },
+    { id: "shake", name: "프로틴", unit: "1스쿱", kcal: 103, p: 21, c: 1, f: 1.9 },
+    { id: "almond", name: "아몬드", unit: "10g", kcal: 58, p: 2.1, c: 2.2, f: 5 },
+    { id: "kimchi", name: "김치", unit: "50g", kcal: 18, p: 1, c: 2.5, f: 0.3 },
+  ];
+  const DEFAULT_TARGETS = {
+    train: { kcal: 1900, p: 160, c: 180, f: 60 },
+    rest: { kcal: 1500, p: 160, c: 90, f: 55 },
+  };
+  const DEFAULT_TDEE = { train: 2600, rest: 2040 };
+
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
+  const r1 = (n) => Math.round((Number(n) || 0) * 10) / 10;
+  const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+  const fmt = (n) => Math.round(Number(n) || 0).toLocaleString("ko-KR");
+  const num = (v) => { const n = parseFloat(String(v ?? "").replace(",", ".")); return Number.isFinite(n) ? n : 0; };
+  const uid8 = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  const mealName = (k) => (MEALS.find((m) => m[0] === k) || MEALS[3])[1];
+
+  function ymd(d) {
+    return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  }
+  function shift(s, k) {
+    const [y, m, d] = s.split("-").map(Number);
+    return ymd(new Date(y, m - 1, d + k));
+  }
+  function prettyDate(s) {
+    const [y, m, d] = s.split("-").map(Number);
+    return `${m}월 ${d}일 (${WD3[new Date(y, m - 1, d).getDay()]})`;
+  }
+  function guessMeal() {
+    const h = new Date().getHours();
+    return h < 10 ? "b" : h < 15 ? "l" : h < 21 ? "d" : "s";
+  }
+  function sum(items) {
+    return (items || []).reduce((a, i) => ({
+      kcal: a.kcal + (Number(i.kcal) || 0),
+      p: a.p + (Number(i.p) || 0),
+      c: a.c + (Number(i.c) || 0),
+      f: a.f + (Number(i.f) || 0),
+    }), { kcal: 0, p: 0, c: 0, f: 0 });
+  }
+  function startOfWeek(dateStr) {
+    const [y, m, d] = dateStr.split("-").map(Number);
+    const dt = new Date(y, m - 1, d);
+    const day = dt.getDay(); // 0=Sun..6=Sat
+    const diff = day === 0 ? -6 : 1 - day; // Monday start
+    dt.setDate(dt.getDate() + diff);
+    return ymd(dt);
+  }
+  function relTime(iso) {
+    if (!iso) return "";
+    const diff = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 1000));
+    if (diff < 60) return "방금 전";
+    if (diff < 3600) return `${Math.floor(diff / 60)}분 전`;
+    if (diff < 86400) return `${Math.floor(diff / 3600)}시간 전`;
+    return `${Math.floor(diff / 86400)}일 전`;
+  }
+  function toast(msg) {
+    const t = $("toast");
+    t.textContent = msg;
+    t.hidden = false;
+    clearTimeout(toast._t);
+    toast._t = setTimeout(() => { t.hidden = true; }, 2400);
+  }
+
+  /* ---------- SHA-256 (WebCrypto + pure-JS fallback for non-HTTPS LAN testing) ---------- */
+  function sha256Fallback(ascii) {
+    const rightRotate = (v, a) => (v >>> a) | (v << (32 - a));
+    const maxWord = 4294967296;
+    let result = "";
+    const words = [];
+    const asciiBitLength = ascii.length * 8;
+    const hash = [];
+    const k = [];
+    let primeCounter = 0;
+    const isComposite = {};
+    for (let candidate = 2; primeCounter < 64; candidate++) {
+      if (!isComposite[candidate]) {
+        for (let i = 0; i < 313; i += candidate) isComposite[i] = candidate;
+        hash[primeCounter] = (Math.pow(candidate, 0.5) * maxWord) | 0;
+        k[primeCounter++] = (Math.pow(candidate, 1 / 3) * maxWord) | 0;
+      }
+    }
+    ascii += "\x80";
+    while ((ascii.length % 64) - 56) ascii += "\x00";
+    for (let i = 0; i < ascii.length; i++) {
+      const j = ascii.charCodeAt(i);
+      words[i >> 2] |= j << (((3 - i) % 4) * 8);
+    }
+    words[words.length] = (asciiBitLength / maxWord) | 0;
+    words[words.length] = asciiBitLength;
+    for (let j = 0; j < words.length;) {
+      const w = words.slice(j, (j += 16));
+      const oldHash = hash.slice(0);
+      for (let i = 0; i < 64; i++) {
+        const w15 = w[i - 15], w2 = w[i - 2];
+        const a = hash[0], e = hash[4];
+        const temp1 = hash[7]
+          + (rightRotate(e, 6) ^ rightRotate(e, 11) ^ rightRotate(e, 25))
+          + ((e & hash[5]) ^ ((~e) & hash[6]))
+          + k[i]
+          + (w[i] = i < 16 ? w[i] : (
+            w[i - 16]
+            + (rightRotate(w15, 7) ^ rightRotate(w15, 18) ^ (w15 >>> 3))
+            + w[i - 7]
+            + (rightRotate(w2, 17) ^ rightRotate(w2, 19) ^ (w2 >>> 10))
+          ) | 0);
+        const temp2 = (rightRotate(a, 2) ^ rightRotate(a, 13) ^ rightRotate(a, 22))
+          + ((a & hash[1]) ^ (a & hash[2]) ^ (hash[1] & hash[2]));
+        hash.unshift((temp1 + temp2) | 0);
+        hash[4] = (hash[4] + temp1) | 0;
+        hash.pop();
+      }
+      for (let i = 0; i < 8; i++) hash[i] = (hash[i] + oldHash[i]) | 0;
+    }
+    for (let i = 0; i < 8; i++) {
+      for (let j = 3; j + 1; j--) {
+        const b = (hash[i] >> (j * 8)) & 255;
+        result += (b < 16 ? "0" : "") + b.toString(16);
+      }
+    }
+    return result;
+  }
+
+  async function hashPin(code, name, pin) {
+    const raw = `marry-me:${String(code).trim().toUpperCase()}:${String(name).trim()}:${String(pin).trim()}`;
+    if (window.crypto && window.crypto.subtle) {
+      const buf = await window.crypto.subtle.digest("SHA-256", new TextEncoder().encode(raw));
+      return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, "0")).join("");
+    }
+    // UTF-8 byte string for fallback
+    const utf8 = unescape(encodeURIComponent(raw));
+    return sha256Fallback(utf8);
+  }
+
+  function genGroupCode() {
+    const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    let out = "MM";
+    for (let i = 0; i < 4; i++) out += chars[Math.floor(Math.random() * chars.length)];
+    return out;
+  }
+
+  /* ---------- BMR / TDEE / Calorie Target Auto-Calculation ---------- */
+  function calcPlan({ sex, heightCm, startWeight, goalWeight, startDate, goalDate }) {
+    const h = Number(heightCm) || 170;
+    const sw = Number(startWeight) || 70;
+    const gw = Number(goalWeight) || sw;
+    const age = 30; // standard default when age is not collected
+    const bmr = sex === "female"
+      ? (10 * sw + 6.25 * h - 5 * age - 161)
+      : (10 * sw + 6.25 * h - 5 * age + 5);
+
+    const tdeeRest = Math.max(1200, Math.round(bmr * 1.2));
+    const tdeeTrain = Math.max(1400, Math.round(bmr * 1.55));
+
+    const sDate = startDate || ymd(new Date());
+    const gDate = goalDate || shift(sDate, 90);
+    const msDiff = new Date(gDate + "T00:00:00").getTime() - new Date(sDate + "T00:00:00").getTime();
+    const days = Math.max(1, Math.round(msDiff / 86400000));
+    const weightDiff = sw - gw;
+    const rawDailyDeficit = weightDiff > 0 ? (weightDiff * KCAL_PER_KG) / days : 0;
+    const weeklyRateKg = weightDiff > 0 ? weightDiff / (days / 7) : 0;
+
+    const maxDefRest = tdeeRest * 0.25;
+    const maxDefTrain = tdeeTrain * 0.25;
+    const deficitCapped = rawDailyDeficit > maxDefRest || rawDailyDeficit > maxDefTrain;
+    const fastPace = weeklyRateKg > 1.0;
+
+    const restKcal = Math.max(1200, Math.round(tdeeRest - Math.min(rawDailyDeficit, maxDefRest)));
+    const trainKcal = Math.max(1300, Math.round(tdeeTrain - Math.min(rawDailyDeficit, maxDefTrain)));
+
+    const buildMacros = (kcal) => {
+      const p = Math.min(Math.round((kcal * 0.35) / 4), Math.max(60, Math.round(gw * 1.8)));
+      const f = Math.max(35, Math.round((kcal * 0.25) / 9));
+      const c = Math.max(50, Math.round((kcal - p * 4 - f * 9) / 4));
+      return { kcal, p, c, f };
+    };
+
+    const warnings = [];
+    if (deficitCapped) {
+      warnings.push("하루 필요 감량 결손이 TDEE의 25%를 넘어 안전을 위해 25%로 제한했어요.");
+    }
+    if (fastPace) {
+      warnings.push(`목표 기한 대비 필요 감량 속도가 주당 ${r2(weeklyRateKg)}kg으로 1kg을 초과해요. 기한을 늘리거나 목표를 조정하는 걸 권장해요.`);
+    }
+
+    return {
+      bmr: Math.round(bmr),
+      tdee: { train: tdeeTrain, rest: tdeeRest },
+      targets: { train: buildMacros(trainKcal), rest: buildMacros(restKcal) },
+      days,
+      weeklyRateKg: r2(weeklyRateKg),
+      rawDailyDeficit: Math.round(rawDailyDeficit),
+      deficitCapped,
+      fastPace,
+      warnings,
+    };
+  }
+
+  /* ---------- Supabase Client ---------- */
+  const hasSupabaseConfig = !!(CFG.SUPABASE_URL && CFG.SUPABASE_ANON_KEY && !CFG.SUPABASE_URL.includes("<"));
+  const supa = (window.supabase && hasSupabaseConfig)
+    ? window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY)
+    : null;
+
+  const isDemo = new URLSearchParams(location.search).get("demo") === "1";
+
+  /* ---------- App State ---------- */
+  const S = {
+    authTab: "login",
+    token: null,
+    group: null,
+    member: null,
+    logsMap: new Map(), // date -> { date, day_type, items, totals, weight, memo }
+    date: ymd(new Date()),
+    calMonth: ymd(new Date()).slice(0, 7),
+    meal: guessMeal(),
+    sel: null,
+    qty: 1,
+    editing: null,
+    reco: [],
+    recoMeal: null,
+    recoLeft: 0,
+    recoN: 0,
+    club: { members: [], cheers: [] },
+    saveChain: Promise.resolve(),
+  };
+
+  function getFoods() {
+    return Array.isArray(S.member?.settings?.foods) ? S.member.settings.foods : DEFAULT_FOODS.slice();
+  }
+  function getTargets() {
+    const t = S.member?.settings?.targets;
+    return {
+      train: { ...DEFAULT_TARGETS.train, ...(t?.train || {}) },
+      rest: { ...DEFAULT_TARGETS.rest, ...(t?.rest || {}) },
+    };
+  }
+  function getTdee() {
+    const td = S.member?.settings?.tdee;
+    return {
+      train: Number(td?.train) || DEFAULT_TDEE.train,
+      rest: Number(td?.rest) || DEFAULT_TDEE.rest,
+    };
+  }
+  function getCurrentDay() {
+    return S.logsMap.get(S.date) || { date: S.date, day_type: null, items: [], totals: { kcal: 0, p: 0, c: 0, f: 0 }, weight: null, memo: "" };
+  }
+
+  /* ---------- Deficit & Progress Math (Weight-based only) ---------- */
+  function computeDeficitMap(logsList, tdee, todayStr) {
+    const out = new Map();
+    const tdeeOf = (dt) => (dt === "rest" ? tdee.rest : tdee.train);
+    for (const d of logsList) {
+      if (!d || !d.date || d.date >= todayStr) continue;
+      const items = Array.isArray(d.items) ? d.items : [];
+      if (!items.length) continue;
+      const kcal = d.totals?.kcal != null ? Number(d.totals.kcal) : sum(items).kcal;
+      out.set(d.date, tdeeOf(d.day_type) - kcal);
+    }
+    return out;
+  }
+
+  function computeWeightProgress() {
+    const todayStr = ymd(new Date());
+    const allLogs = Array.from(S.logsMap.values());
+    const tdee = getTdee();
+    const defMap = computeDeficitMap(allLogs, tdee, todayStr);
+
+    let totalDef = 0;
+    defMap.forEach((v) => { totalDef += v; });
+    const estLostKg = totalDef / KCAL_PER_KG;
+
+    const weighIns = allLogs
+      .filter((d) => d.weight != null && Number(d.weight) > 0)
+      .map((d) => ({ date: d.date, w: Number(d.weight) }))
+      .sort((a, b) => (a.date < b.date ? -1 : 1));
+
+    const startW = Number(S.member?.start_weight) || 80;
+    const goalW = Number(S.member?.goal_weight) || 70;
+    const lastW = weighIns.length ? weighIns[weighIns.length - 1] : null;
+    const anchor = lastW || { date: "", w: startW };
+
+    let afterDef = 0;
+    defMap.forEach((v, d) => { if (d > anchor.date) afterDef += v; });
+    const estCurW = r1(anchor.w - afterDef / KCAL_PER_KG);
+    const lostFromStart = r1(startW - estCurW);
+    const totalToLose = startW - goalW;
+    const pct = totalToLose > 0 ? Math.max(0, Math.min(100, (lostFromStart / totalToLose) * 100)) : 0;
+
+    return {
+      estLostKg,
+      estCurW,
+      isEst: afterDef !== 0,
+      lostFromStart,
+      remainKg: r1(Math.max(0, estCurW - goalW)),
+      pct,
+      weighIns,
+    };
+  }
+
+  /* ---------- Session Storage ---------- */
+  function saveSession(token) {
+    try { localStorage.setItem(SESSION_KEY, JSON.stringify({ token })); } catch {}
+  }
+  function loadSession() {
+    try { return JSON.parse(localStorage.getItem(SESSION_KEY) || "null"); } catch { return null; }
+  }
+  function clearSession() {
+    try { localStorage.removeItem(SESSION_KEY); } catch {}
+  }
+
+  /* ---------- RPC Wrapper ---------- */
+  async function callRpc(fn, params) {
+    if (isDemo) return demoRpc(fn, params);
+    if (!supa) throw new Error("Supabase 설정이 비어 있어요. config.js를 확인해 주세요.");
+    const { data, error } = await supa.rpc(fn, params);
+    if (error) {
+      if (error.code === "PGRST202" || String(error.message).includes("Could not find the function")) {
+        throw new Error("SCHEMA_MISSING");
+      }
+      throw new Error(error.message || "서버 요청에 실패했어요.");
+    }
+    return data;
+  }
+
+  /* ---------- Local Demo Mode (?demo=1 for offline/UI testing) ---------- */
+  const DEMO_DB = {
+    group: { id: "demo-g", code: "MM2026" },
+    member: {
+      id: "m-me",
+      group_id: "demo-g",
+      name: "나",
+      sex: "male",
+      height_cm: 174,
+      start_weight: 95,
+      goal_weight: 80,
+      start_date: "2026-11-15",
+      goal_date: "2027-03-15",
+      show_weight: false,
+      settings: {
+        foods: DEFAULT_FOODS.slice(),
+        targets: JSON.parse(JSON.stringify(DEFAULT_TARGETS)),
+        tdee: { ...DEFAULT_TDEE },
+      },
+    },
+    logs: [
+      {
+        date: shift(ymd(new Date()), -2),
+        day_type: "train",
+        items: [
+          { id: "d1", meal: "b", name: "닭가슴살", label: "1팩 × 1", kcal: 136, p: 29.3, c: 0.9, f: 1.5, q: 1 },
+          { id: "d2", meal: "l", name: "햇반", label: "210g × 1", kcal: 305, p: 7, c: 65, f: 2, q: 1 },
+          { id: "d3", meal: "l", name: "닭가슴살", label: "1팩 × 2", kcal: 272, p: 58.6, c: 1.8, f: 3, q: 2 },
+          { id: "d4", meal: "d", name: "계란", label: "1개 × 3", kcal: 216, p: 18.9, c: 1.2, f: 14.4, q: 3 },
+        ],
+        totals: { kcal: 929, p: 113.8, c: 68.9, f: 20.9 },
+        weight: 94.6,
+        memo: "운동 완료",
+      },
+      {
+        date: shift(ymd(new Date()), -1),
+        day_type: "rest",
+        items: [
+          { id: "d5", meal: "b", name: "계란", label: "1개 × 2", kcal: 144, p: 12.6, c: 0.8, f: 9.6, q: 2 },
+          { id: "d6", meal: "l", name: "집 밥", label: "100g × 2", kcal: 290, p: 6.6, c: 62, f: 2, q: 2 },
+          { id: "d7", meal: "d", name: "닭가슴살", label: "1팩 × 2", kcal: 272, p: 58.6, c: 1.8, f: 3, q: 2 },
+          { id: "d8", meal: "s", name: "요거트", label: "1컵 (90g) × 2", kcal: 122, p: 12, c: 10, f: 3.8, q: 2 },
+        ],
+        totals: { kcal: 828, p: 89.8, c: 74.6, f: 18.4 },
+        weight: 94.1,
+        memo: "",
+      },
+      {
+        date: ymd(new Date()),
+        day_type: "train",
+        items: [
+          { id: "d9", meal: "b", name: "바나나", label: "1개 × 1", kcal: 107, p: 1.3, c: 27, f: 0.4, q: 1 },
+          { id: "d10", meal: "l", name: "닭가슴살", label: "1팩 × 2", kcal: 272, p: 58.6, c: 1.8, f: 3, q: 2 },
+          { id: "d11", meal: "l", name: "햇반", label: "210g × 1", kcal: 305, p: 7, c: 65, f: 2, q: 1 },
+        ],
+        totals: { kcal: 684, p: 66.9, c: 93.8, f: 5.4 },
+        weight: null,
+        memo: "",
+      },
+    ],
+    friendLogs: [
+      {
+        date: shift(ymd(new Date()), -1),
+        day_type: "train",
+        items: [
+          { id: "f1", meal: "l", name: "닭가슴살", label: "1팩 × 1", kcal: 136, p: 29.3, c: 0.9, f: 1.5 },
+          { id: "f2", meal: "d", name: "요거트", label: "1컵 (90g) × 2", kcal: 122, p: 12, c: 10, f: 3.8 },
+        ],
+        totals: { kcal: 1350, p: 112, c: 120, f: 42 },
+        weight: null,
+        memo: "필라테스 50분",
+      },
+      {
+        date: ymd(new Date()),
+        day_type: "rest",
+        items: [
+          { id: "f3", meal: "b", name: "계란", label: "1개 × 2", kcal: 144, p: 12.6, c: 0.8, f: 9.6 },
+          { id: "f4", meal: "l", name: "닭가슴살", label: "1팩 × 1", kcal: 136, p: 29.3, c: 0.9, f: 1.5 },
+        ],
+        totals: { kcal: 1280, p: 105, c: 110, f: 38 },
+        weight: null,
+        memo: "",
+      },
+    ],
+    cheers: [
+      { id: "c1", from_member: "m-friend", from_name: "친구", to_member: "m-me", to_name: "나", text: "오늘 단백질 잘 챙기자! 화이팅 💪", created_at: new Date(Date.now() - 3600000).toISOString() },
+    ],
+  };
+
+  async function demoRpc(fn, p) {
+    if (fn === "rpc_get_me" || fn === "rpc_login" || fn === "rpc_create_group" || fn === "rpc_join_group") {
+      return { token: "demo-token", group: DEMO_DB.group, member: DEMO_DB.member, logs: DEMO_DB.logs };
+    }
+    if (fn === "rpc_upsert_day_log") {
+      const idx = DEMO_DB.logs.findIndex((l) => l.date === p.p_date);
+      const row = { date: p.p_date, day_type: p.p_day_type, items: p.p_items, totals: p.p_totals, weight: p.p_weight, memo: p.p_memo };
+      if (idx >= 0) DEMO_DB.logs[idx] = row; else DEMO_DB.logs.push(row);
+      return row;
+    }
+    if (fn === "rpc_update_profile") {
+      Object.assign(DEMO_DB.member, {
+        sex: p.p_sex ?? DEMO_DB.member.sex,
+        height_cm: p.p_height_cm ?? DEMO_DB.member.height_cm,
+        start_weight: p.p_start_weight ?? DEMO_DB.member.start_weight,
+        goal_weight: p.p_goal_weight ?? DEMO_DB.member.goal_weight,
+        goal_date: p.p_goal_date ?? DEMO_DB.member.goal_date,
+        start_date: p.p_start_date ?? DEMO_DB.member.start_date,
+        show_weight: p.p_show_weight ?? DEMO_DB.member.show_weight,
+        settings: p.p_settings ?? DEMO_DB.member.settings,
+      });
+      return DEMO_DB.member;
+    }
+    if (fn === "rpc_get_group_dashboard") {
+      const wp = computeWeightProgress();
+      return {
+        members: [
+          {
+            id: "m-me", name: DEMO_DB.member.name, is_me: true, show_weight: DEMO_DB.member.show_weight,
+            start_weight: DEMO_DB.member.start_weight, goal_weight: DEMO_DB.member.goal_weight,
+            est_current_weight: wp.estCurW, est_lost_kg: r2(wp.estLostKg), progress_pct: r1(wp.pct),
+            targets: getTargets(), tdee: getTdee(), logs: Array.from(S.logsMap.values()),
+          },
+          {
+            id: "m-friend", name: "친구", is_me: false, show_weight: false,
+            start_weight: null, goal_weight: null, est_current_weight: null,
+            est_lost_kg: 0.42, progress_pct: 9.4,
+            targets: { train: { kcal: 1650, p: 115, c: 160, f: 50 }, rest: { kcal: 1350, p: 115, c: 105, f: 45 } },
+            tdee: { train: 2200, rest: 1750 }, logs: DEMO_DB.friendLogs,
+          },
+        ],
+        cheers: [...DEMO_DB.cheers],
+      };
+    }
+    if (fn === "rpc_send_cheer") {
+      const c = { id: uid8(), from_member: "m-me", from_name: DEMO_DB.member.name, to_member: p.p_to_member, to_name: p.p_to_member ? "친구" : null, text: p.p_text, created_at: new Date().toISOString() };
+      DEMO_DB.cheers.unshift(c);
+      return c;
+    }
+    return true;
+  }
+
+  /* ---------- Persistence Actions ---------- */
+  function saveCurrentDay() {
+    if (!S.token) return;
+    const d = getCurrentDay();
+    const t = sum(d.items);
+    d.totals = { kcal: r1(t.kcal), p: r1(t.p), c: r1(t.c), f: r1(t.f) };
+    S.logsMap.set(S.date, { ...d });
+
+    const payload = {
+      p_token: S.token,
+      p_date: d.date,
+      p_day_type: d.day_type || null,
+      p_items: d.items,
+      p_totals: d.totals,
+      p_weight: d.weight != null ? Number(d.weight) : null,
+      p_memo: d.memo || null,
+    };
+    S.saveChain = S.saveChain
+      .then(() => callRpc("rpc_upsert_day_log", payload))
+      .then(() => refreshClub(true))
+      .catch((e) => toast(e.message || "저장에 실패했어요."));
+  }
+
+  async function saveMemberProfile(updates) {
+    if (!S.token) return;
+    const updated = await callRpc("rpc_update_profile", {
+      p_token: S.token,
+      p_sex: updates.sex ?? null,
+      p_height_cm: updates.height_cm ?? null,
+      p_start_weight: updates.start_weight ?? null,
+      p_goal_weight: updates.goal_weight ?? null,
+      p_goal_date: updates.goal_date ?? null,
+      p_start_date: updates.start_date ?? null,
+      p_show_weight: updates.show_weight ?? null,
+      p_settings: updates.settings ?? null,
+    });
+    S.member = updated;
+    render();
+    refreshClub(true);
+  }
+
+  async function refreshClub(silent = false) {
+    if (!S.token) return;
+    try {
+      const data = await callRpc("rpc_get_group_dashboard", { p_token: S.token, p_today: ymd(new Date()) });
+      S.club = {
+        members: Array.isArray(data?.members) ? data.members : [],
+        cheers: Array.isArray(data?.cheers) ? data.cheers : [],
+      };
+      renderClub();
+      if (!silent) toast("클럽 정보를 새로고침했어요");
+    } catch (e) {
+      if (!silent) toast(e.message || "클럽 정보를 불러오지 못했어요");
+    }
+  }
+
+  /* ---------- Club Metrics Helpers ---------- */
+  function calcStreak(logs, todayStr) {
+    const loggedDates = new Set(
+      (logs || []).filter((l) => Array.isArray(l.items) && l.items.length > 0).map((l) => l.date)
+    );
+    let cursor = loggedDates.has(todayStr) ? todayStr : shift(todayStr, -1);
+    let streak = 0;
+    while (loggedDates.has(cursor)) {
+      streak++;
+      cursor = shift(cursor, -1);
+    }
+    return streak;
+  }
+
+  function calcWeeklyStats(member, todayStr) {
+    const weekStart = startOfWeek(todayStr);
+    const tdee = {
+      train: Number(member.tdee?.train) || DEFAULT_TDEE.train,
+      rest: Number(member.tdee?.rest) || DEFAULT_TDEE.rest,
+    };
+    const targets = {
+      train: { ...DEFAULT_TARGETS.train, ...(member.targets?.train || {}) },
+      rest: { ...DEFAULT_TARGETS.rest, ...(member.targets?.rest || {}) },
+    };
+    let weekDef = 0;
+    let loggedDays = 0;
+    let compliantDays = 0;
+
+    for (const l of (member.logs || [])) {
+      if (!l.date || l.date < weekStart || l.date > todayStr) continue;
+      const items = Array.isArray(l.items) ? l.items : [];
+      if (!items.length) continue;
+      loggedDays++;
+      const kcal = Number(l.totals?.kcal ?? sum(items).kcal);
+      const dt = l.day_type === "rest" ? "rest" : "train";
+      if (kcal <= targets[dt].kcal * 1.05) compliantDays++;
+      if (l.date < todayStr) {
+        weekDef += (dt === "rest" ? tdee.rest : tdee.train) - kcal;
+      }
+    }
+    return {
+      weekLostKg: r2(weekDef / KCAL_PER_KG),
+      compliantDays,
+      loggedDays,
+    };
+  }
+
+  function calcTodayWinner(members, todayStr) {
+    const scored = [];
+    for (const m of members) {
+      const log = (m.logs || []).find((l) => l.date === todayStr && Array.isArray(l.items) && l.items.length > 0);
+      if (!log) continue;
+      const dt = log.day_type === "rest" ? "rest" : "train";
+      const target = m.targets?.[dt] || DEFAULT_TARGETS[dt];
+      const kcal = Number(log.totals?.kcal ?? sum(log.items).kcal);
+      const p = Number(log.totals?.p ?? sum(log.items).p);
+      const kcalErr = Math.abs(kcal - (target.kcal || 1800)) / Math.max(1, target.kcal || 1800);
+      const pErr = Math.abs(p - (target.p || 120)) / Math.max(1, target.p || 120);
+      const score = kcalErr + pErr;
+      scored.push({ member: m, score, kcal, p, target });
+    }
+    if (!scored.length) return null;
+    scored.sort((a, b) => a.score - b.score);
+    return scored[0];
+  }
+
+  /* ---------- Render ---------- */
+  function render() {
+    if (!S.member) return;
+    const d = getCurrentDay();
+    const T = getTargets()[d.day_type || "train"];
+    const t = sum(d.items);
+
+    $("userBadge").textContent = S.member.name;
+    $("dateLabel").textContent = prettyDate(S.date);
+
+    // Plan warning check
+    const plan = calcPlan({
+      sex: S.member.sex,
+      heightCm: S.member.height_cm,
+      startWeight: S.member.start_weight,
+      goalWeight: S.member.goal_weight,
+      startDate: S.member.start_date,
+      goalDate: S.member.goal_date,
+    });
+    const warnEl = $("planWarnBanner");
+    if (plan.warnings.length) {
+      warnEl.textContent = plan.warnings.join(" ");
+      warnEl.hidden = false;
+    } else {
+      warnEl.hidden = true;
+    }
+
+    // Day type
+    const dtEl = $("daytype");
+    dtEl.classList.toggle("unset", !d.day_type);
+    $("dtq").hidden = !!d.day_type;
+    dtEl.querySelectorAll("[data-dt]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.dt === d.day_type)));
+
+    // Calories & macros
+    $("kcal").innerHTML = `${fmt(t.kcal)}<small> / ${fmt(T.kcal)} kcal</small>`;
+    $("macros").innerHTML = MACROS.map(([k, n]) => {
+      const pct = T[k] ? Math.min(100, (t[k] / T[k]) * 100) : 0;
+      const ov = T[k] && t[k] > T[k];
+      return `<div class="macro"><span class="n">${n}</span><span class="v">${r1(t[k])}g <span>/ ${T[k]}g</span></span><div class="bar${ov ? " is-over" : ""}"><i style="width:${pct}%"></i></div></div>`;
+    }).join("");
+
+    if (document.activeElement !== $("weightIn")) $("weightIn").value = d.weight ?? "";
+    if (document.activeElement !== $("memoIn")) $("memoIn").value = d.memo ?? "";
+
+    // Meal chips & food chips
+    const foods = getFoods();
+    $("mealChips").innerHTML = MEALS.map(([k, n]) => `<button type="button" class="chip" data-meal="${k}" aria-pressed="${S.meal === k}">${n}</button>`).join("");
+    $("foodChips").innerHTML = foods.map((f) => `<button type="button" class="chip food" data-food="${esc(f.id)}" aria-pressed="${S.sel === f.id}">${esc(f.name)}<small>${esc(f.unit)} · ${fmt(f.kcal)} kcal</small></button>`).join("");
+
+    const sel = foods.find((f) => f.id === S.sel);
+    $("adder").hidden = !sel;
+    if (sel) {
+      const q = S.qty;
+      $("preview").textContent = `${mealName(S.meal)} · ${sel.unit} × ${q} = ${fmt(sel.kcal * q)} kcal · 단 ${r1(sel.p * q)} 탄 ${r1(sel.c * q)} 지 ${r1(sel.f * q)}`;
+      if (document.activeElement !== $("qty")) $("qty").value = q;
+    }
+
+    // Meals diary
+    $("countLine").textContent = `${fmt(t.kcal)} kcal`;
+    $("meals").innerHTML = d.items.length
+      ? MEALS.filter(([k]) => d.items.some((i) => i.meal === k)).map(([k, n]) => {
+        const its = d.items.filter((i) => i.meal === k);
+        const mt = sum(its);
+        return `<div class="meal"><h3>${n}<span class="num">${fmt(mt.kcal)} kcal</span></h3>${its.map((i) =>
+          S.editing === i.id
+            ? editRow(i)
+            : `<div class="item"><button type="button" class="nm" data-edit="${esc(i.id)}" aria-label="${esc(i.name)} 수정">${esc(i.name)}<small>${esc(i.label || "")} · 단 ${r1(i.p)} 탄 ${r1(i.c)} 지 ${r1(i.f)}</small></button><span class="k">${fmt(i.kcal)}</span><button type="button" class="x" data-del="${esc(i.id)}" aria-label="${esc(i.name)} 삭제">×</button></div>`
+        ).join("")}</div>`;
+      }).join("")
+      : `<div class="empty">아직 기록이 없어요</div>`;
+
+    renderReco();
+    renderProgress();
+    renderCal();
+    renderSettingsForm();
+    renderClub();
+  }
+
+  function editRow(i) {
+    return `<form class="edit form" data-editform="${esc(i.id)}" data-q="${i.q || 1}">
+      <label class="half">음식 이름<input id="e_name" value="${esc(i.name)}"></label>
+      <label class="half">분량<input id="e_label" value="${esc(i.label || "")}"></label>
+      <label class="half">끼니<select id="e_meal">${MEALS.map(([k, n]) => `<option value="${k}"${i.meal === k ? " selected" : ""}>${n}</option>`).join("")}</select></label>
+      <label>칼로리<input id="e_kcal" inputmode="decimal" value="${i.kcal}"></label>
+      <label>단백질 g<input id="e_p" inputmode="decimal" value="${i.p}"></label>
+      <label>탄수화물 g<input id="e_c" inputmode="decimal" value="${i.c}"></label>
+      <label>지방 g<input id="e_f" inputmode="decimal" value="${i.f}"></label>
+      <div class="actions">
+        <button type="button" class="ghost" data-addhalf>분량 +0.5</button>
+        <button type="button" class="ghost" data-cancel>취소</button>
+        <button class="primary" type="submit">저장</button>
+      </div>
+    </form>`;
+  }
+
+  function renderProgress() {
+    const wp = computeWeightProgress();
+    const el = $("lostTotal");
+    el.innerHTML = `${wp.estLostKg < -0.005 ? "+" : ""}${Math.abs(wp.estLostKg).toFixed(2)}<small>kg</small>`;
+    el.style.color = wp.estLostKg < -0.005 ? "var(--over)" : "";
+
+    $("wSub").textContent = wp.weighIns.length ? `체중 기록 ${wp.weighIns.length}회` : `목표 ${S.member.goal_weight}kg`;
+    $("wstats").innerHTML = `
+      <div><span>현재${wp.isEst ? " (추정)" : ""}</span><b>${wp.estCurW}<small> kg</small></b></div>
+      <div><span>감량</span><b>${(wp.lostFromStart > 0 ? "−" : wp.lostFromStart < 0 ? "+" : "") + Math.abs(wp.lostFromStart)}<small> kg</small></b></div>
+      <div><span>남은 양</span><b>${wp.remainKg}<small> kg</small></b></div>
+      <div><span>진행률</span><b>${wp.pct < 10 ? r1(wp.pct) : Math.round(wp.pct)}<small> %</small></b></div>
+    `;
+
+    const list = wp.weighIns;
+    if (list.length < 2) { $("wchart").innerHTML = ""; return; }
+    const L = list.slice(-60), W = 520, H = 150, pl = 36, pr = 12, pt = 12, pb = 22;
+    const ws = L.map((p) => p.w);
+    const lo = Math.floor(Math.min(...ws) - 0.5), hi = Math.ceil(Math.max(...ws) + 0.5);
+    const t0 = new Date(L[0].date + "T00:00").getTime();
+    const t1 = new Date(L[L.length - 1].date + "T00:00").getTime() || t0 + 1;
+    const X = (dt) => pl + ((new Date(dt + "T00:00").getTime() - t0) / Math.max(1, t1 - t0)) * (W - pl - pr);
+    const Y = (w) => pt + ((hi - w) / Math.max(0.1, hi - lo)) * (H - pt - pb);
+    const ticks = [lo, (lo + hi) / 2, hi].map((v) => r1(v));
+    const path = L.map((p, i) => `${i ? "L" : "M"}${X(p.date).toFixed(1)},${Y(p.w).toFixed(1)}`).join("");
+    const area = path + `L${X(L[L.length - 1].date).toFixed(1)},${H - pb}L${X(L[0].date).toFixed(1)},${H - pb}Z`;
+    const lab = (dt) => { const [, mm, dd] = dt.split("-").map(Number); return `${mm}/${dd}`; };
+    const last = L[L.length - 1];
+
+    $("wchart").innerHTML = `<svg class="wchart" viewBox="0 0 ${W} ${H}" role="img" aria-label="체중 변화: ${L[0].w}kg → ${last.w}kg">
+      ${ticks.map((v) => `<line x1="${pl}" x2="${W - pr}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--rule)" stroke-width="1"/><text x="${pl - 6}" y="${Y(v) + 4}" text-anchor="end">${v}</text>`).join("")}
+      <path d="${area}" fill="var(--accent)" fill-opacity=".12"/>
+      <path d="${path}" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+      ${L.map((p) => `<circle cx="${X(p.date)}" cy="${Y(p.w)}" r="2.5" fill="var(--accent)"/>`).join("")}
+      <circle cx="${X(last.date)}" cy="${Y(last.w)}" r="5" fill="var(--card)" stroke="var(--accent)" stroke-width="2.5"/>
+      <text x="${pl}" y="${H - 6}">${lab(L[0].date)}</text>
+      <text x="${W - pr}" y="${H - 6}" text-anchor="end">${lab(last.date)}</text>
+    </svg>`;
+  }
+
+  function renderCal() {
+    const [y, m] = S.calMonth.split("-").map(Number);
+    const today = ymd(new Date());
+    $("calMonth").textContent = `${y}년 ${MON[m - 1]}`;
+    const first = new Date(y, m - 1, 1).getDay();
+    const n = new Date(y, m, 0).getDate();
+    let cells = WD.split("").map((w) => `<div class="wd">${w}</div>`).join("") + "<div></div>".repeat(first);
+    let tr = 0, rs = 0;
+
+    for (let day = 1; day <= n; day++) {
+      const ds = `${S.calMonth}-${String(day).padStart(2, "0")}`;
+      const h = S.logsMap.get(ds);
+      const hasData = h && ((h.items && h.items.length > 0) || h.day_type || h.weight);
+      const fut = ds > today;
+      const cls = hasData && !fut ? (h.day_type || "logged") : "";
+      if (cls === "train") tr++;
+      else if (cls === "rest") rs++;
+      const kcal = hasData ? (h.totals?.kcal || sum(h.items).kcal) : 0;
+      cells += `<button type="button" class="cday ${cls}${fut ? " future" : ""}${ds === S.date ? " sel" : ""}${ds === today ? " today" : ""}" data-go="${ds}" aria-label="${MON[m - 1]} ${day}일"><span class="dn">${day}</span>${kcal ? `<span class="kc">${fmt(kcal)}</span>` : ""}</button>`;
+    }
+    $("cal").innerHTML = cells;
+    $("calSum").textContent = `운동 ${tr}일 · 휴식 ${rs}일`;
+  }
+
+  function renderClub() {
+    if (!S.group) return;
+    const todayStr = ymd(new Date());
+    const members = S.club.members || [];
+    $("clubCode").textContent = S.group.code;
+    $("clubSub").textContent = `${members.length}명 참여 중`;
+
+    // Today's winner
+    const winner = calcTodayWinner(members, todayStr);
+    if (winner) {
+      $("clubWinner").innerHTML = `
+        <div>
+          <div class="wt">오늘의 승자</div>
+          <div class="wn">🏆 ${esc(winner.member.name)}</div>
+        </div>
+        <div class="ws num">
+          <div>${fmt(winner.kcal)} / ${fmt(winner.target.kcal)} kcal</div>
+          <div>단백질 ${r1(winner.p)} / ${winner.target.p}g</div>
+        </div>
+      `;
+    } else {
+      $("clubWinner").innerHTML = `
+        <div>
+          <div class="wt">오늘의 승자</div>
+          <div class="wn" style="font-size:16px;color:var(--muted)">아직 오늘 기록이 없어요</div>
+        </div>
+        <div class="ws">첫 기록을 남겨 보세요</div>
+      `;
+    }
+
+    // Member progress cards (sorted by progress_pct desc)
+    const sorted = [...members].sort((a, b) => (Number(b.progress_pct) || 0) - (Number(a.progress_pct) || 0));
+    $("clubMembers").innerHTML = sorted.map((m) => {
+      const pct = Math.max(0, Math.min(100, Number(m.progress_pct) || 0));
+      const lost = Number(m.est_lost_kg) || 0;
+      const streak = calcStreak(m.logs, todayStr);
+      const weightText = (m.is_me || m.show_weight) && m.est_current_weight != null
+        ? `${m.est_current_weight}kg → ${m.goal_weight}kg${m.is_me && !m.show_weight ? " (비공개)" : ""}`
+        : "체중 비공개";
+      const tag = m.is_me ? `<span class="badge accent">나</span>` : `<span class="badge">기록 보기</span>`;
+      const streakBadge = streak > 0 ? `<span class="badge good">🔥 ${streak}일 연속</span>` : "";
+      const lostStr = `${lost > 0 ? "−" : lost < 0 ? "+" : ""}${Math.abs(lost).toFixed(2)} kg`;
+      return `
+        <button type="button" class="mcard clickable" data-member="${esc(m.id)}">
+          <div class="mcard-head">
+            <span class="mcard-name">${esc(m.name)} ${tag}</span>
+            <span>${streakBadge} <strong class="num" style="margin-left:6px">${pct}%</strong></span>
+          </div>
+          <div class="pbar"><i style="width:${pct}%"></i></div>
+          <div class="mcard-meta num">
+            <span>추정 감량 ${lostStr}</span>
+            <span>${esc(weightText)}</span>
+          </div>
+        </button>
+      `;
+    }).join("") || `<div class="empty">아직 참여 멤버가 없어요</div>`;
+
+    // Weekly Leaderboard
+    const weekStats = members.map((m) => ({
+      member: m,
+      ...calcWeeklyStats(m, todayStr),
+      streak: calcStreak(m.logs, todayStr),
+    })).sort((a, b) => (b.weekLostKg - a.weekLostKg) || (b.compliantDays - a.compliantDays) || (b.loggedDays - a.loggedDays));
+
+    $("clubLeaderboard").innerHTML = `
+      <h3>주간 리더보드 <span>이번 주 (월~일)</span></h3>
+      ${weekStats.map((w, idx) => `
+        <div class="lb-row">
+          <div class="lb-rank num">${idx + 1}</div>
+          <div>
+            <div><strong>${esc(w.member.name)}</strong>${w.streak > 0 ? ` <span class="lb-sub">🔥 ${w.streak}일</span>` : ""}</div>
+            <div class="lb-sub num">목표 준수 ${w.compliantDays}일 · 기록 ${w.loggedDays}일</div>
+          </div>
+          <div class="lb-val num">${w.weekLostKg > 0 ? "−" : w.weekLostKg < 0 ? "+" : ""}${Math.abs(w.weekLostKg).toFixed(2)} kg</div>
+        </div>
+      `).join("")}
+    `;
+
+    // Cheer target dropdown
+    const prevVal = $("cheerTo").value;
+    const others = members.filter((m) => !m.is_me);
+    $("cheerTo").innerHTML = `<option value="">클럽 전체</option>` + others.map((m) => `<option value="${esc(m.id)}">${esc(m.name)}에게</option>`).join("");
+    if ([...$("cheerTo").options].some((o) => o.value === prevVal)) $("cheerTo").value = prevVal;
+
+    // Cheers feed
+    const cheers = S.club.cheers || [];
+    $("cheerList").innerHTML = cheers.length
+      ? cheers.map((c) => `
+        <div class="cheer-item">
+          <div class="cheer-meta">
+            <span><strong>${esc(c.from_name)}</strong>${c.to_name ? ` → ${esc(c.to_name)}` : " → 전체"}</span>
+            <span>${relTime(c.created_at)}</span>
+          </div>
+          <div>${esc(c.text)}</div>
+        </div>
+      `).join("")
+      : `<div class="empty">아직 응원 메시지가 없어요. 첫 응원을 남겨 보세요!</div>`;
+  }
+
+  /* ---------- Rule-Based Meal Recommendations (No AI) ---------- */
+  function buildRuleRecommendations() {
+    const d = getCurrentDay();
+    const T = getTargets()[d.day_type || "train"];
+    const t = sum(d.items);
+    const left = { kcal: Math.round(T.kcal - t.kcal), p: r1(T.p - t.p), c: r1(T.c - t.c), f: r1(T.f - t.f) };
+    const mains = ["b", "l", "d"];
+    const cur = S.meal;
+    let n = 1, share;
+    if (cur === "s") {
+      share = Math.min(1, Math.max(0, (T.kcal * 0.15) / Math.max(1, left.kcal)));
+    } else {
+      n = mains.slice(mains.indexOf(cur)).filter((k) => k === cur || !d.items.some((i) => i.meal === k)).length || 1;
+      share = 1 / n;
+    }
+    const budget = {
+      kcal: Math.max(0, Math.round(left.kcal * share)),
+      p: Math.max(0, r1(left.p * share)),
+    };
+
+    if (budget.kcal < 100) {
+      return { budget, n: cur === "s" ? 0 : n, list: [{ name: "물 / 무가당 차 (목표 칼로리 도달)", items: [], kcal: 0, p: 0, c: 0, f: 0 }] };
+    }
+
+    const foods = getFoods().filter((f) => Number(f.kcal) > 0);
+    const candidates = [];
+
+    // Generate 1-item and 2-item combos from saved foods
+    const qtysFor = (f) => (f.name.includes("닭가슴살") ? [1, 2] : [0.5, 1, 1.5, 2]);
+    for (let i = 0; i < foods.length; i++) {
+      const f1 = foods[i];
+      for (const q1 of qtysFor(f1)) {
+        const it1 = { name: f1.name, label: `${f1.unit} × ${q1}`, q: q1, kcal: r1(f1.kcal * q1), p: r1(f1.p * q1), c: r1(f1.c * q1), f: r1(f1.f * q1) };
+        candidates.push({ items: [it1], kcal: it1.kcal, p: it1.p, c: it1.c, f: it1.f });
+        for (let j = i + 1; j < foods.length; j++) {
+          const f2 = foods[j];
+          for (const q2 of qtysFor(f2)) {
+            const it2 = { name: f2.name, label: `${f2.unit} × ${q2}`, q: q2, kcal: r1(f2.kcal * q2), p: r1(f2.p * q2), c: r1(f2.c * q2), f: r1(f2.f * q2) };
+            const kcal = r1(it1.kcal + it2.kcal);
+            if (kcal > budget.kcal * 1.15) continue;
+            candidates.push({
+              items: [it1, it2],
+              kcal,
+              p: r1(it1.p + it2.p),
+              c: r1(it1.c + it2.c),
+              f: r1(it1.f + it2.f),
+            });
+          }
+        }
+      }
+    }
+
+    // Score by closeness to kcal budget & protein budget
+    const scored = candidates.map((c) => {
+      const kErr = Math.abs(c.kcal - budget.kcal) / Math.max(100, budget.kcal);
+      const pErr = budget.p > 0 ? Math.abs(c.p - budget.p) / Math.max(10, budget.p) : 0;
+      return { ...c, score: kErr * 1.2 + pErr };
+    }).sort((a, b) => a.score - b.score);
+
+    // Deduplicate by food name set
+    const picked = [];
+    const seen = new Set();
+    for (const s of scored) {
+      const key = s.items.map((x) => x.name).sort().join("+");
+      if (seen.has(key)) continue;
+      seen.add(key);
+      picked.push({
+        name: s.items.map((x) => `${x.name} ${x.label}`).join(" + "),
+        items: s.items,
+        kcal: s.kcal,
+        p: s.p,
+        c: s.c,
+        f: s.f,
+      });
+      if (picked.length >= 3) break;
+    }
+
+    return { budget, n: cur === "s" ? 0 : n, list: picked };
+  }
+
+  function renderReco() {
+    const el = $("recoList");
+    if (!S.reco.length) { el.innerHTML = ""; return; }
+    el.innerHTML = `<div class="recohead"><span>${mealName(S.recoMeal)} 추천</span><span class="num">한 끼 ${fmt(S.recoLeft)} kcal${S.recoN ? ` · 남은 끼니 ${S.recoN}` : ""}</span></div>` +
+      S.reco.map((r, i) => `
+        <div class="rcard">
+          <div><b>${esc(r.name)}</b></div>
+          ${r.items.length ? `<button type="button" class="primary" data-recoadd="${i}">추가</button>` : ""}
+          <div class="rm num">${fmt(r.kcal)} kcal · 단 ${r1(r.p)} 탄 ${r1(r.c)} 지 ${r1(r.f)}</div>
+        </div>
+      `).join("");
+  }
+
+  /* ---------- Settings Sheet ---------- */
+  function renderSettingsForm() {
+    if (!S.member) return;
+    if (document.activeElement?.form !== $("targetForm")) {
+      $("p_sex").value = S.member.sex || "male";
+      $("p_height").value = S.member.height_cm ?? "";
+      $("w_start").value = S.member.start_weight ?? "";
+      $("w_goal").value = S.member.goal_weight ?? "";
+      $("p_start_date").value = S.member.start_date || ymd(new Date());
+      $("p_goal_date").value = S.member.goal_date || "";
+      $("p_show_weight").checked = !!S.member.show_weight;
+
+      const tdee = getTdee();
+      $("tdee_train").value = tdee.train;
+      $("tdee_rest").value = tdee.rest;
+
+      const targets = getTargets();
+      for (const dt of ["train", "rest"]) {
+        for (const k of ["kcal", "p", "c", "f"]) {
+          $(`${dt}_${k}`).value = targets[dt][k];
+        }
+      }
+    }
+
+    const foods = getFoods();
+    $("flist").innerHTML = foods.map((f) => `
+      <div class="frow">
+        <div>${esc(f.name)} <small>${esc(f.unit)} · ${fmt(f.kcal)} kcal · 단 ${f.p} 탄 ${f.c} 지 ${f.f}</small></div>
+        <button type="button" class="x" data-rmfood="${esc(f.id)}" aria-label="${esc(f.name)} 삭제">×</button>
+      </div>
+    `).join("") || `<div class="empty">저장된 음식이 없어요</div>`;
+
+    $("accountInfo").textContent = `${S.member.name} · 클럽 코드 ${S.group?.code || "—"}`;
+  }
+
+  function openSettings() {
+    renderSettingsForm();
+    $("settingsWarn").hidden = true;
+    $("settingsSheet").hidden = false;
+    document.body.style.overflow = "hidden";
+    $("closeSettings").focus();
+  }
+  function closeSettings() {
+    $("settingsSheet").hidden = true;
+    document.body.style.overflow = "";
+    $("openSettings").focus();
+  }
+
+  /* ---------- Member Read-Only Detail Sheet ---------- */
+  function openMemberSheet(memberId) {
+    const m = (S.club.members || []).find((x) => x.id === memberId);
+    if (!m) return;
+    $("memberSheetTitle").textContent = `${m.name}님의 기록${m.is_me ? " (나)" : " (읽기 전용)"}`;
+
+    const todayStr = ymd(new Date());
+    const todayLog = (m.logs || []).find((l) => l.date === todayStr);
+    const dt = todayLog?.day_type === "rest" ? "rest" : "train";
+    const target = m.targets?.[dt] || DEFAULT_TARGETS[dt];
+    const items = Array.isArray(todayLog?.items) ? todayLog.items : [];
+    const totals = sum(items);
+
+    const recentLogs = (m.logs || []).slice(0, 7);
+    const weightInfo = (m.is_me || m.show_weight) && m.est_current_weight != null
+      ? `${m.est_current_weight}kg / 목표 ${m.goal_weight}kg`
+      : "체중 비공개";
+
+    $("memberSheetBody").innerHTML = `
+      <div class="plan-preview" style="margin-bottom:14px">
+        <div>진행도 <b>${m.progress_pct}%</b> · 추정 감량 <b>${m.est_lost_kg > 0 ? "−" : m.est_lost_kg < 0 ? "+" : ""}${Math.abs(Number(m.est_lost_kg) || 0).toFixed(2)}kg</b></div>
+        <div>${esc(weightInfo)}</div>
+      </div>
+
+      <h4 style="margin:0 0 8px;font-size:15px">오늘 식단 (${prettyDate(todayStr)}) · ${fmt(totals.kcal)} / ${fmt(target.kcal)} kcal</h4>
+      ${items.length
+        ? MEALS.filter(([k]) => items.some((i) => i.meal === k)).map(([k, n]) => {
+          const its = items.filter((i) => i.meal === k);
+          return `<div class="meal"><h3>${n}<span class="num">${fmt(sum(its).kcal)} kcal</span></h3>${its.map((i) =>
+            `<div class="item readonly"><div class="nm">${esc(i.name)}<small>${esc(i.label || "")} · 단 ${r1(i.p)} 탄 ${r1(i.c)} 지 ${r1(i.f)}</small></div><span class="k">${fmt(i.kcal)}</span></div>`
+          ).join("")}</div>`;
+        }).join("")
+        : `<div class="empty">오늘 아직 기록이 없어요</div>`
+      }
+
+      <div class="sheet-sec">
+        <h4>최근 7일 기록</h4>
+        ${recentLogs.length
+          ? recentLogs.map((l) => {
+            const lk = Number(l.totals?.kcal ?? sum(l.items).kcal);
+            const ldt = l.day_type === "train" ? "운동" : l.day_type === "rest" ? "휴식" : "미설정";
+            return `<div class="shoprow"><span>${prettyDate(l.date)} · ${ldt}</span><b class="num">${fmt(lk)} kcal</b></div>`;
+          }).join("")
+          : `<div class="empty">최근 기록이 없어요</div>`
+        }
+      </div>
+    `;
+    $("memberSheet").hidden = false;
+    document.body.style.overflow = "hidden";
+    $("closeMemberSheet").focus();
+  }
+  function closeMemberSheet() {
+    $("memberSheet").hidden = true;
+    document.body.style.overflow = "";
+  }
+
+  /* ---------- Auth UI ---------- */
+  function showAuth(bannerMsg = "") {
+    $("appView").hidden = true;
+    $("authView").hidden = false;
+    if (bannerMsg) {
+      $("authBanner").textContent = bannerMsg;
+      $("authBanner").hidden = false;
+    } else {
+      $("authBanner").hidden = true;
+    }
+    setAuthTab(S.authTab);
+  }
+
+  function showApp() {
+    $("authView").hidden = true;
+    $("appView").hidden = false;
+    render();
+  }
+
+  function setAuthTab(tab) {
+    S.authTab = tab;
+    $("authTabs").querySelectorAll("[data-authtab]").forEach((b) => {
+      b.setAttribute("aria-pressed", String(b.dataset.authtab === tab));
+    });
+    const isLogin = tab === "login";
+    $("loginForm").hidden = !isLogin;
+    $("signupForm").hidden = isLogin;
+    $("s_code_wrap").hidden = tab !== "join";
+    $("s_code").required = tab === "join";
+    $("signupSubmit").textContent = tab === "join" ? "클럽 참여하고 시작하기" : "클럽 만들고 시작하기";
+    if (!isLogin) {
+      if (!$("s_goal_date").value) $("s_goal_date").value = shift(ymd(new Date()), 90);
+      updateSignupPreview();
+    }
+  }
+
+  function updateSignupPreview() {
+    const h = num($("s_height").value);
+    const sw = num($("s_weight").value);
+    const gw = num($("s_goal_weight").value);
+    const gd = $("s_goal_date").value;
+    if (!h || !sw || !gw || !gd) {
+      $("signupPreview").hidden = true;
+      $("signupWarn").hidden = true;
+      return;
+    }
+    const plan = calcPlan({
+      sex: $("s_sex").value,
+      heightCm: h,
+      startWeight: sw,
+      goalWeight: gw,
+      startDate: ymd(new Date()),
+      goalDate: gd,
+    });
+    $("signupPreview").hidden = false;
+    $("signupPreview").innerHTML = `
+      <div>기초대사량(BMR) 약 <b>${fmt(plan.bmr)} kcal</b> · 남은 기간 <b>${plan.days}일</b></div>
+      <div>운동한 날 목표: <b>${fmt(plan.targets.train.kcal)} kcal</b> (단 ${plan.targets.train.p}g / 탄 ${plan.targets.train.c}g / 지 ${plan.targets.train.f}g)</div>
+      <div>쉬는 날 목표: <b>${fmt(plan.targets.rest.kcal)} kcal</b> (단 ${plan.targets.rest.p}g / 탄 ${plan.targets.rest.c}g / 지 ${plan.targets.rest.f}g)</div>
+    `;
+    if (plan.warnings.length) {
+      $("signupWarn").textContent = plan.warnings.join(" ");
+      $("signupWarn").hidden = false;
+    } else {
+      $("signupWarn").hidden = true;
+    }
+  }
+
+  /* ---------- Hydrate Session ---------- */
+  async function loadMe(token) {
+    const data = await callRpc("rpc_get_me", { p_token: token });
+    S.token = token;
+    S.group = data.group;
+    S.member = data.member;
+    S.logsMap = new Map();
+    for (const l of (data.logs || [])) {
+      S.logsMap.set(l.date, {
+        date: l.date,
+        day_type: l.day_type || null,
+        items: Array.isArray(l.items) ? l.items : [],
+        totals: l.totals || sum(l.items),
+        weight: l.weight != null ? Number(l.weight) : null,
+        memo: l.memo || "",
+      });
+    }
+    showApp();
+    refreshClub(true);
+  }
+
+  /* ---------- Event Listeners ---------- */
+  $("authTabs").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-authtab]");
+    if (b) setAuthTab(b.dataset.authtab);
+  });
+
+  ["s_sex", "s_height", "s_weight", "s_goal_weight", "s_goal_date"].forEach((id) => {
+    $(id).addEventListener("input", updateSignupPreview);
+    $(id).addEventListener("change", updateSignupPreview);
+  });
+
+  $("loginForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const code = $("l_code").value.trim().toUpperCase();
+    const name = $("l_name").value.trim();
+    const pin = $("l_pin").value.trim();
+    if (!code || !name || !/^\d{4,6}$/.test(pin)) {
+      toast("초대 코드, 이름, PIN(숫자 4~6자리)을 확인해 주세요");
+      return;
+    }
+    const btn = $("loginSubmit");
+    btn.disabled = true;
+    try {
+      const pinHash = await hashPin(code, name, pin);
+      const res = await callRpc("rpc_login", { p_code: code, p_name: name, p_pin_hash: pinHash });
+      saveSession(res.token);
+      await loadMe(res.token);
+      toast(`${name}님, 환영해요!`);
+    } catch (err) {
+      if (err.message === "SCHEMA_MISSING") {
+        showAuth("Supabase에 schema.sql을 먼저 실행해 주세요.");
+      } else {
+        toast(err.message || "로그인에 실패했어요");
+      }
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  $("signupForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const isJoin = S.authTab === "join";
+    const code = isJoin ? $("s_code").value.trim().toUpperCase() : genGroupCode();
+    const name = $("s_name").value.trim();
+    const pin = $("s_pin").value.trim();
+    const sex = $("s_sex").value;
+    const heightCm = num($("s_height").value);
+    const startWeight = num($("s_weight").value);
+    const goalWeight = num($("s_goal_weight").value);
+    const goalDate = $("s_goal_date").value;
+    const startDate = ymd(new Date());
+    const showWeight = $("s_show_weight").checked;
+
+    if (!code || !name || !/^\d{4,6}$/.test(pin)) {
+      toast("이름과 PIN(숫자 4~6자리)을 입력해 주세요");
+      return;
+    }
+    if (heightCm < 100 || heightCm > 250 || startWeight < 30 || startWeight > 300 || goalWeight < 30 || goalWeight > 300) {
+      toast("키와 체중을 정확히 입력해 주세요");
+      return;
+    }
+    if (!goalDate) {
+      toast("목표 기한을 선택해 주세요");
+      return;
+    }
+
+    const plan = calcPlan({ sex, heightCm, startWeight, goalWeight, startDate, goalDate });
+    const settings = {
+      foods: DEFAULT_FOODS.slice(),
+      targets: plan.targets,
+      tdee: plan.tdee,
+    };
+
+    const btn = $("signupSubmit");
+    btn.disabled = true;
+    try {
+      const pinHash = await hashPin(code, name, pin);
+      const rpcName = isJoin ? "rpc_join_group" : "rpc_create_group";
+      const res = await callRpc(rpcName, {
+        p_code: code,
+        p_name: name,
+        p_pin_hash: pinHash,
+        p_sex: sex,
+        p_height_cm: r1(heightCm),
+        p_start_weight: r1(startWeight),
+        p_goal_weight: r1(goalWeight),
+        p_goal_date: goalDate,
+        p_start_date: startDate,
+        p_show_weight: showWeight,
+        p_settings: settings,
+      });
+      saveSession(res.token);
+      await loadMe(res.token);
+      toast(isJoin ? "클럽에 참여했어요!" : `클럽이 생성됐어요! 초대 코드: ${res.group.code}`);
+    } catch (err) {
+      if (err.message === "SCHEMA_MISSING") {
+        showAuth("Supabase에 schema.sql을 먼저 실행해 주세요.");
+      } else {
+        toast(err.message || "가입에 실패했어요");
+      }
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  function go(dateStr) {
+    S.date = dateStr;
+    S.calMonth = dateStr.slice(0, 7);
+    S.sel = null;
+    S.editing = null;
+    S.reco = [];
+    render();
+  }
+
+  function addItems(list, msg) {
+    const d = getCurrentDay();
+    d.items = [...d.items, ...list.map((it) => ({ id: uid8(), meal: S.meal, ...it }))];
+    S.logsMap.set(S.date, d);
+    saveCurrentDay();
+    render();
+    toast(msg);
+    if (!d.day_type) {
+      setTimeout(() => $("daytype").scrollIntoView({ behavior: "smooth", block: "center" }), 250);
+    }
+  }
+
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    const d = b.dataset;
+
+    if (d.meal) {
+      S.meal = d.meal;
+      S.reco = [];
+      render();
+    } else if (d.food) {
+      S.sel = S.sel === d.food ? null : d.food;
+      S.qty = 1;
+      render();
+    } else if (d.del) {
+      const day = getCurrentDay();
+      day.items = day.items.filter((i) => i.id !== d.del);
+      if (S.editing === d.del) S.editing = null;
+      S.logsMap.set(S.date, day);
+      saveCurrentDay();
+      render();
+    } else if (d.edit) {
+      S.editing = d.edit;
+      render();
+      $("e_kcal")?.focus();
+    } else if ("cancel" in d) {
+      S.editing = null;
+      render();
+    } else if ("addhalf" in d) {
+      const form = b.closest("[data-editform]");
+      const q = +form.dataset.q || 1;
+      const nq = r1(q + 0.5);
+      for (const f of ["kcal", "p", "c", "f"]) {
+        const el = $("e_" + f);
+        el.value = r1((num(el.value) / q) * nq);
+      }
+      const lb = $("e_label");
+      const base = lb.value.replace(/\s*×\s*[\d.]+$/, "").trim() || "1개";
+      lb.value = `${base} × ${nq}`;
+      form.dataset.q = nq;
+    } else if (d.go) {
+      go(d.go);
+    } else if (d.dt) {
+      const day = getCurrentDay();
+      if (day.day_type !== d.dt) {
+        day.day_type = d.dt;
+        S.logsMap.set(S.date, day);
+        saveCurrentDay();
+        render();
+      }
+    } else if (d.rmfood) {
+      const nextFoods = getFoods().filter((f) => f.id !== d.rmfood);
+      if (S.sel === d.rmfood) S.sel = null;
+      const nextSettings = { ...(S.member.settings || {}), foods: nextFoods };
+      S.member.settings = nextSettings;
+      render();
+      saveMemberProfile({ settings: nextSettings }).catch((err) => toast(err.message));
+    } else if (d.recoadd != null) {
+      const r = S.reco[+d.recoadd];
+      if (!r || !r.items.length) return;
+      const prevMeal = S.meal;
+      S.meal = S.recoMeal || prevMeal;
+      addItems(r.items, `${r.name} 추가했어요`);
+      S.meal = prevMeal;
+      S.reco = [];
+      renderReco();
+    } else if (d.member) {
+      openMemberSheet(d.member);
+    }
+  });
+
+  document.addEventListener("submit", (e) => {
+    const f = e.target.closest("[data-editform]");
+    if (!f) return;
+    e.preventDefault();
+    const id = f.dataset.editform;
+    const day = getCurrentDay();
+    day.items = day.items.map((i) => i.id !== id ? i : {
+      ...i,
+      name: $("e_name").value.trim() || i.name,
+      label: $("e_label").value.trim(),
+      q: +f.dataset.q || 1,
+      meal: $("e_meal").value,
+      kcal: r1(num($("e_kcal").value)),
+      p: r1(num($("e_p").value)),
+      c: r1(num($("e_c").value)),
+      f: r1(num($("e_f").value)),
+    });
+    S.editing = null;
+    S.logsMap.set(S.date, day);
+    saveCurrentDay();
+    render();
+    toast("수정했어요");
+  });
+
+  $("prev").onclick = () => go(shift(S.date, -1));
+  $("next").onclick = () => go(shift(S.date, 1));
+  $("calPrev").onclick = () => {
+    const [y, m] = S.calMonth.split("-").map(Number);
+    S.calMonth = ymd(new Date(y, m - 2, 1)).slice(0, 7);
+    renderCal();
+  };
+  $("calNext").onclick = () => {
+    const [y, m] = S.calMonth.split("-").map(Number);
+    S.calMonth = ymd(new Date(y, m, 1)).slice(0, 7);
+    renderCal();
+  };
+
+  $("qMinus").onclick = () => { S.qty = Math.max(0.5, r1(S.qty - 0.5)); render(); };
+  $("qPlus").onclick = () => { S.qty = r1(S.qty + 0.5); render(); };
+  $("qty").oninput = (e) => { const v = num(e.target.value); if (v > 0) { S.qty = v; render(); } };
+  $("addFood").onclick = () => {
+    const f = getFoods().find((x) => x.id === S.sel);
+    if (!f) return;
+    const q = S.qty;
+    S.sel = null;
+    addItems([{ name: f.name, label: `${f.unit} × ${q}`, q, kcal: r1(f.kcal * q), p: r1(f.p * q), c: r1(f.c * q), f: r1(f.f * q) }], `${f.name} 추가했어요`);
+  };
+
+  $("weightIn").addEventListener("change", (e) => {
+    const day = getCurrentDay();
+    const raw = e.target.value.trim();
+    if (raw === "") {
+      day.weight = null;
+    } else {
+      const v = num(raw);
+      if (v < 30 || v > 300) {
+        toast("체중을 kg 단위로 입력해 주세요");
+        e.target.value = day.weight ?? "";
+        return;
+      }
+      day.weight = r1(v);
+    }
+    S.logsMap.set(S.date, day);
+    saveCurrentDay();
+    render();
+    if (day.weight) toast(`${day.weight} kg 저장했어요`);
+  });
+
+  $("memoIn").addEventListener("change", (e) => {
+    const day = getCurrentDay();
+    day.memo = e.target.value.trim();
+    S.logsMap.set(S.date, day);
+    saveCurrentDay();
+    toast("메모를 저장했어요");
+  });
+
+  $("customForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const name = $("cName").value.trim();
+    const kcal = num($("cKcal").value);
+    if (!name || !kcal) { toast("이름과 칼로리를 입력해 주세요"); return; }
+    const unit = $("cUnit").value.trim() || "1인분";
+    const p = num($("cP").value), c = num($("cC").value), f = num($("cF").value);
+    if ($("cSave").checked) {
+      const nextFoods = [...getFoods(), { id: "u" + uid8(), name, unit, kcal: r1(kcal), p: r1(p), c: r1(c), f: r1(f) }];
+      const nextSettings = { ...(S.member.settings || {}), foods: nextFoods };
+      S.member.settings = nextSettings;
+      saveMemberProfile({ settings: nextSettings }).catch(() => {});
+    }
+    addItems([{ name, label: unit, q: 1, kcal: r1(kcal), p: r1(p), c: r1(c), f: r1(f) }], `${name} 추가했어요`);
+    e.target.reset();
+    $("cUnit").value = "1인분";
+  });
+
+  $("recoBtn").onclick = () => {
+    const res = buildRuleRecommendations();
+    S.reco = res.list;
+    S.recoLeft = res.budget.kcal;
+    S.recoMeal = S.meal;
+    S.recoN = res.n;
+    renderReco();
+  };
+
+  // Club actions
+  const copyInviteCode = async () => {
+    const code = S.group?.code;
+    if (!code) return;
+    try {
+      await navigator.clipboard.writeText(code);
+      toast(`초대 코드 ${code} 복사했어요`);
+    } catch {
+      toast(`초대 코드: ${code}`);
+    }
+  };
+  $("copyCodeBtn").onclick = copyInviteCode;
+  $("settingsCopyCode").onclick = copyInviteCode;
+  $("refreshClubBtn").onclick = () => refreshClub(false);
+
+  $("cheerForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const text = $("cheerText").value.trim();
+    if (!text) return;
+    const toMember = $("cheerTo").value || null;
+    const btn = $("cheerBtn");
+    btn.disabled = true;
+    try {
+      const inserted = await callRpc("rpc_send_cheer", { p_token: S.token, p_to_member: toMember, p_text: text });
+      S.club.cheers = [inserted, ...(S.club.cheers || [])].slice(0, 30);
+      $("cheerText").value = "";
+      renderClub();
+      toast("응원을 보냈어요!");
+    } catch (err) {
+      toast(err.message || "응원 전송에 실패했어요");
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  // Settings actions
+  $("openSettings").onclick = openSettings;
+  $("closeSettings").onclick = closeSettings;
+  $("settingsBg").onclick = closeSettings;
+  $("closeMemberSheet").onclick = closeMemberSheet;
+  $("memberBg").onclick = closeMemberSheet;
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      if (!$("settingsSheet").hidden) closeSettings();
+      if (!$("memberSheet").hidden) closeMemberSheet();
+    }
+  });
+
+  $("recalcBtn").onclick = () => {
+    const plan = calcPlan({
+      sex: $("p_sex").value,
+      heightCm: num($("p_height").value),
+      startWeight: num($("w_start").value),
+      goalWeight: num($("w_goal").value),
+      startDate: $("p_start_date").value,
+      goalDate: $("p_goal_date").value,
+    });
+    $("tdee_train").value = plan.tdee.train;
+    $("tdee_rest").value = plan.tdee.rest;
+    for (const dt of ["train", "rest"]) {
+      for (const k of ["kcal", "p", "c", "f"]) {
+        $(`${dt}_${k}`).value = plan.targets[dt][k];
+      }
+    }
+    const wEl = $("settingsWarn");
+    if (plan.warnings.length) {
+      wEl.textContent = plan.warnings.join(" ");
+      wEl.hidden = false;
+    } else {
+      wEl.hidden = true;
+    }
+    toast("자동 계산 값을 채웠어요. 아래 '설정 저장'을 눌러 주세요.");
+  };
+
+  $("targetForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const g = (dt) => ({
+      kcal: num($(`${dt}_kcal`).value) || DEFAULT_TARGETS[dt].kcal,
+      p: num($(`${dt}_p`).value),
+      c: num($(`${dt}_c`).value),
+      f: num($(`${dt}_f`).value),
+    });
+    const nextSettings = {
+      ...(S.member.settings || {}),
+      foods: getFoods(),
+      targets: { train: g("train"), rest: g("rest") },
+      tdee: {
+        train: num($("tdee_train").value) || DEFAULT_TDEE.train,
+        rest: num($("tdee_rest").value) || DEFAULT_TDEE.rest,
+      },
+    };
+    const btn = $("saveSettingsBtn");
+    btn.disabled = true;
+    try {
+      await saveMemberProfile({
+        sex: $("p_sex").value,
+        height_cm: r1(num($("p_height").value) || S.member.height_cm),
+        start_weight: r1(num($("w_start").value) || S.member.start_weight),
+        goal_weight: r1(num($("w_goal").value) || S.member.goal_weight),
+        start_date: $("p_start_date").value || S.member.start_date,
+        goal_date: $("p_goal_date").value || S.member.goal_date,
+        show_weight: $("p_show_weight").checked,
+        settings: nextSettings,
+      });
+      document.activeElement?.blur();
+      toast("설정을 저장했어요");
+      closeSettings();
+    } catch (err) {
+      toast(err.message || "설정 저장에 실패했어요");
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  $("logoutBtn").onclick = async () => {
+    const tok = S.token;
+    clearSession();
+    S.token = null;
+    S.member = null;
+    S.group = null;
+    S.logsMap.clear();
+    closeSettings();
+    showAuth();
+    if (tok) callRpc("rpc_logout", { p_token: tok }).catch(() => {});
+    toast("로그아웃했어요");
+  };
+
+  /* ---------- Collapsible Sections ---------- */
+  (function initCollapsible() {
+    let saved = {};
+    try { saved = JSON.parse(localStorage.getItem("marry_me_collapsed") || "{}"); } catch {}
+    document.querySelectorAll(".sec").forEach((sec) => {
+      const h = sec.querySelector("h2");
+      const key = h.firstChild.nodeValue.trim();
+      const t = document.createElement("span");
+      t.className = "ttl";
+      t.textContent = key;
+      h.firstChild.replaceWith(t);
+      h.setAttribute("role", "button");
+      h.tabIndex = 0;
+      const set = (c) => { sec.classList.toggle("collapsed", c); h.setAttribute("aria-expanded", String(!c)); };
+      set(key in saved ? !!saved[key] : sec.dataset.collapsed === "1");
+      const toggle = () => {
+        const c = !sec.classList.contains("collapsed");
+        set(c);
+        saved[key] = c;
+        try { localStorage.setItem("marry_me_collapsed", JSON.stringify(saved)); } catch {}
+      };
+      h.addEventListener("click", toggle);
+      h.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); } });
+    });
+  })();
+
+  /* ---------- Service Worker Registration ---------- */
+  if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+    navigator.serviceWorker.register("./sw.js").catch(() => {});
+  }
+
+  /* ---------- Boot ---------- */
+  (async function boot() {
+    if (isDemo) {
+      await loadMe("demo-token");
+      $("banner").textContent = "데모 모드예요. 실제 서버에 저장되지 않아요.";
+      $("banner").hidden = false;
+      return;
+    }
+    if (!supa) {
+      showAuth("config.js에 Supabase URL과 anon key를 설정해 주세요.");
+      return;
+    }
+    const sess = loadSession();
+    if (sess && sess.token) {
+      try {
+        await loadMe(sess.token);
+        return;
+      } catch (err) {
+        clearSession();
+        if (err.message === "SCHEMA_MISSING") {
+          showAuth("Supabase SQL Editor에서 schema.sql을 먼저 실행해 주세요.");
+          return;
+        }
+      }
+    }
+    showAuth();
+  })();
+})();
