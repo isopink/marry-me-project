@@ -748,7 +748,12 @@
                     <div class="macro-pill"><span>지방</span><b>${r1(mt.f)}g</b></div>
                   </div>
                   <div class="detail-subitems">
-                    ${its.map((it) => `<div class="detail-subrow"><span>${esc(it.name)} <small style="color:var(--faint)">${esc(it.label || "")}</small></span><b class="num">${fmt(it.kcal)} kcal</b></div>`).join("")}
+                    ${its.map((it) => `
+                      <button type="button" class="detail-subrow" data-homeedit="${esc(it.id)}">
+                        <span>${esc(it.name)} <small style="color:var(--faint)">${esc(it.label || "")}</small></span>
+                        <span class="detail-subrow-right"><b class="num">${fmt(it.kcal)} kcal</b><span class="detail-mini-edit">수정</span></span>
+                      </button>
+                    `).join("")}
                   </div>
                 </div>
               ` : ""}
@@ -1255,18 +1260,19 @@
   }
 
   function syncAuthReveals() {
-    const lOk = !!($("l_name")?.value.trim() && /^\d{4,6}$/.test($("l_pin")?.value.trim() || "") && $("l_code")?.value.trim());
+    // Reveal smoothly once the user starts typing or choosing, and stay visible while editing (fade out only when cleared)
+    const lOk = !!($("l_name")?.value.trim() || $("l_pin")?.value.trim());
     $("loginActionWrap")?.classList.toggle("is-shown", lOk);
 
-    const s1Ok = !!($("s_name")?.value.trim() && /^\d{4,6}$/.test($("s_pin")?.value.trim() || ""));
+    const s1Ok = !!($("s_name")?.value.trim() || $("s_pin")?.value.trim());
     $("step1NextWrap")?.classList.toggle("is-shown", s1Ok);
 
     const isJoin = S.clubMode === "join";
     $("s_code_wrap")?.classList.toggle("is-shown", isJoin);
-    const s2Ok = S.clubMode === "solo" || (isJoin && ($("s_code")?.value.trim().length || 0) >= 4);
+    const s2Ok = S.clubMode === "solo" || isJoin;
     $("step2NextWrap")?.classList.toggle("is-shown", s2Ok);
 
-    const s3Ok = !!(num($("s_height")?.value) >= 100 && num($("s_weight")?.value) >= 30 && num($("s_goal_weight")?.value) >= 30 && $("s_goal_date")?.value);
+    const s3Ok = !!($("s_height")?.value.trim() || $("s_weight")?.value.trim() || $("s_goal_weight")?.value.trim());
     $("step3SubmitWrap")?.classList.toggle("is-shown", s3Ok);
   }
 
@@ -1598,6 +1604,15 @@
     } else if (d.homemeal) {
       S.openHomeMeal = S.openHomeMeal === d.homemeal ? null : d.homemeal;
       render();
+    } else if (d.homeedit) {
+      S.editing = d.homeedit;
+      S.openDiaryItem = null;
+      setTab("diet");
+      render();
+      setTimeout(() => {
+        $("meals")?.scrollIntoView({ behavior: "smooth", block: "center" });
+        $("e_kcal")?.focus();
+      }, 60);
     } else if (d.toggleitem) {
       S.openDiaryItem = S.openDiaryItem === d.toggleitem ? null : d.toggleitem;
       render();
@@ -1905,14 +1920,20 @@
             <input type="checkbox" data-aicheck="${idx}" ${it.checked ? "checked" : ""} aria-label="${esc(it.name)} 선택">
             <div class="ai-item-main">
               <div class="ai-item-top">
-                <span class="ai-item-name">${esc(it.name)}</span>
+                <input class="ai-inline-name" data-ainame="${idx}" value="${esc(it.name)}" aria-label="음식 이름">
                 <select class="ai-item-meal" data-aimeal="${idx}" aria-label="끼니 선택">
                   ${MEALS.map(([k, n]) => `<option value="${k}"${it.meal === k ? " selected" : ""}>${n}</option>`).join("")}
                 </select>
               </div>
-              <div class="ai-item-sub num">${esc(it.label)} / 단 ${r1(it.p)} 탄 ${r1(it.c)} 지 ${r1(it.f)}</div>
+              <div class="ai-item-sub-row">
+                <input class="ai-inline-label" data-ailabel="${idx}" value="${esc(it.label)}" aria-label="분량">
+                <span class="ai-item-sub num">단 ${r1(it.p)} 탄 ${r1(it.c)} 지 ${r1(it.f)}</span>
+              </div>
             </div>
-            <span class="ai-item-kcal num">${fmt(it.kcal)} kcal</span>
+            <span class="ai-kcal-wrap num">
+              <input class="ai-inline-kcal num" inputmode="decimal" data-aikcal="${idx}" value="${Math.round(Number(it.kcal) || 0)}" aria-label="칼로리">
+              <span>kcal</span>
+            </span>
           </div>
         `).join("")}
       </div>
@@ -2062,6 +2083,19 @@
     $("voiceBtn").onclick = toggleVoiceRecorder;
   }
   if ($("aiPreview")) {
+    $("aiPreview").addEventListener("input", (e) => {
+      const el = e.target;
+      if (el.dataset.ainame != null) {
+        const it = S.aiItems[Number(el.dataset.ainame)];
+        if (it) it.name = el.value;
+      } else if (el.dataset.ailabel != null) {
+        const it = S.aiItems[Number(el.dataset.ailabel)];
+        if (it) it.label = el.value;
+      } else if (el.dataset.aikcal != null) {
+        const it = S.aiItems[Number(el.dataset.aikcal)];
+        if (it) it.kcal = Math.max(0, num(el.value));
+      }
+    });
     $("aiPreview").addEventListener("change", (e) => {
       const chk = e.target.closest("[data-aicheck]");
       if (chk) {
@@ -2138,13 +2172,22 @@
   $("settingsCopyCode").onclick = copyInviteCode;
   $("refreshClubBtn").onclick = () => refreshClub(false);
 
+  let cheerExpanded = false;
   function syncCheerReveal() {
-    const active = ($("cheerText")?.value.trim().length || 0) > 0 || $("cheerForm")?.contains(document.activeElement);
-    $("cheerControls")?.classList.toggle("is-shown", !!active);
+    const hasText = ($("cheerText")?.value.trim().length || 0) > 0;
+    $("cheerControls")?.classList.toggle("is-shown", cheerExpanded || hasText);
   }
-  $("cheerText")?.addEventListener("focus", syncCheerReveal);
-  $("cheerText")?.addEventListener("input", syncCheerReveal);
-  $("cheerForm")?.addEventListener("focusout", () => setTimeout(syncCheerReveal, 120));
+  $("cheerText")?.addEventListener("focus", () => { cheerExpanded = true; syncCheerReveal(); });
+  $("cheerText")?.addEventListener("click", () => { cheerExpanded = true; syncCheerReveal(); });
+  $("cheerText")?.addEventListener("input", () => { cheerExpanded = true; syncCheerReveal(); });
+  document.addEventListener("pointerdown", (e) => {
+    if (!cheerExpanded) return;
+    const form = $("cheerForm");
+    if (form && !form.contains(e.target) && !($("cheerText")?.value.trim())) {
+      cheerExpanded = false;
+      syncCheerReveal();
+    }
+  });
 
   $("cheerForm").addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -2158,6 +2201,7 @@
       S.club.cheers = [inserted, ...(S.club.cheers || [])].slice(0, 30);
       $("cheerText").value = "";
       $("cheerText").blur();
+      cheerExpanded = false;
       syncCheerReveal();
       renderClub();
       toast("응원을 보냈어요!");
