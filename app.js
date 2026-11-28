@@ -299,6 +299,7 @@
     aiItems: [],
     aiTranscript: "",
     aiBusy: false,
+    inbodyMetric: "smm",
     club: { members: [], cheers: [] },
     saveChain: Promise.resolve(),
   };
@@ -456,6 +457,10 @@
         foods: DEFAULT_FOODS.slice(),
         targets: JSON.parse(JSON.stringify(DEFAULT_TARGETS)),
         tdee: { ...DEFAULT_TDEE },
+        inbody: [
+          { date: shift(ymd(new Date()), -14), smm: 34.2, pbf: 22.4 },
+          { date: ymd(new Date()), smm: 34.8, pbf: 21.1 },
+        ],
       },
     },
     logs: [
@@ -843,6 +848,134 @@
     </form>`;
   }
 
+  function getInbody() {
+    const raw = S.member?.settings?.inbody;
+    if (!Array.isArray(raw)) return [];
+    return raw
+      .filter((x) => x && x.date && (x.smm != null || x.pbf != null))
+      .map((x) => ({
+        date: String(x.date).slice(0, 10),
+        smm: x.smm != null && x.smm !== "" ? r1(Number(x.smm)) : null,
+        pbf: x.pbf != null && x.pbf !== "" ? r1(Number(x.pbf)) : null,
+      }))
+      .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  }
+
+  function renderInbody() {
+    const statsEl = $("inbodyStats");
+    const chartEl = $("inbodyChart");
+    const listEl = $("inbodyList");
+    const segEl = $("inbodyMetricSeg");
+    if (!statsEl || !chartEl || !listEl) return;
+
+    const list = getInbody();
+    if (!list.length) {
+      statsEl.innerHTML = `<div class="empty">헬스장에서 인바디를 잴 때마다 골격근량과 체지방률을 남겨 보세요</div>`;
+      if (segEl) segEl.hidden = true;
+      chartEl.innerHTML = "";
+      listEl.innerHTML = "";
+      return;
+    }
+
+    const smmList = list.filter((x) => x.smm != null);
+    const pbfList = list.filter((x) => x.pbf != null);
+    const latestSmm = smmList.length ? smmList[smmList.length - 1].smm : null;
+    const firstSmm = smmList.length > 1 ? smmList[0].smm : null;
+    const smmDiff = latestSmm != null && firstSmm != null ? r1(latestSmm - firstSmm) : null;
+
+    const latestPbf = pbfList.length ? pbfList[pbfList.length - 1].pbf : null;
+    const firstPbf = pbfList.length > 1 ? pbfList[0].pbf : null;
+    const pbfDiff = latestPbf != null && firstPbf != null ? r1(latestPbf - firstPbf) : null;
+
+    const fmtDelta = (d, unit) => {
+      if (d == null) return "";
+      const sign = d > 0 ? "+" : d < 0 ? "−" : "";
+      return `${sign}${Math.abs(d)}${unit}`;
+    };
+
+    statsEl.innerHTML = `
+      <div class="inbody-tiles num">
+        <div class="inbody-tile">
+          <span>골격근량</span>
+          <b>${latestSmm != null ? `${latestSmm}<small> kg</small>` : "—"}</b>
+          ${smmDiff != null ? `<span class="inbody-delta${smmDiff < 0 ? " is-accent" : ""}">${fmtDelta(smmDiff, " kg")}</span>` : ""}
+        </div>
+        <div class="inbody-tile">
+          <span>체지방률</span>
+          <b>${latestPbf != null ? `${latestPbf}<small> %</small>` : "—"}</b>
+          ${pbfDiff != null ? `<span class="inbody-delta${pbfDiff > 0 ? " is-accent" : ""}">${fmtDelta(pbfDiff, "%")}</span>` : ""}
+        </div>
+      </div>
+    `;
+
+    // Choose metric with >= 2 points if current has < 2
+    if (S.inbodyMetric === "smm" && smmList.length < 2 && pbfList.length >= 2) S.inbodyMetric = "pbf";
+    if (S.inbodyMetric === "pbf" && pbfList.length < 2 && smmList.length >= 2) S.inbodyMetric = "smm";
+
+    const hasChart = smmList.length >= 2 || pbfList.length >= 2;
+    if (segEl) {
+      segEl.hidden = !(smmList.length >= 2 && pbfList.length >= 2);
+      segEl.querySelectorAll("[data-ibmetric]").forEach((b) => {
+        b.setAttribute("aria-pressed", String(b.dataset.ibmetric === S.inbodyMetric));
+      });
+    }
+
+    const activeList = S.inbodyMetric === "pbf" ? pbfList : smmList;
+    if (!hasChart || activeList.length < 2) {
+      chartEl.innerHTML = "";
+    } else {
+      const L = activeList.slice(-30);
+      const valOf = (p) => (S.inbodyMetric === "pbf" ? p.pbf : p.smm);
+      const W = 380, H = 148, pl = 38, pr = 14, pt = 14, pb = 24;
+      const vs = L.map(valOf);
+      const lo = Math.floor((Math.min(...vs) - 0.5) * 10) / 10;
+      const hi = Math.ceil((Math.max(...vs) + 0.5) * 10) / 10;
+      const t0 = new Date(L[0].date + "T00:00").getTime();
+      const t1 = new Date(L[L.length - 1].date + "T00:00").getTime() || t0 + 1;
+      const X = (dt) => pl + ((new Date(dt + "T00:00").getTime() - t0) / Math.max(1, t1 - t0)) * (W - pl - pr);
+      const Y = (v) => pt + ((hi - v) / Math.max(0.1, hi - lo)) * (H - pt - pb);
+      const ticks = [lo, (lo + hi) / 2, hi].map((v) => r1(v));
+      const path = L.map((p, i) => `${i ? "L" : "M"}${X(p.date).toFixed(1)},${Y(valOf(p)).toFixed(1)}`).join("");
+      const area = path + `L${X(L[L.length - 1].date).toFixed(1)},${H - pb}L${X(L[0].date).toFixed(1)},${H - pb}Z`;
+      const lab = (dt) => { const [, mm, dd] = dt.split("-").map(Number); return `${mm}/${dd}`; };
+      const last = L[L.length - 1];
+      const stroke = S.inbodyMetric === "pbf" ? "#E62E2D" : "#111111";
+
+      chartEl.innerHTML = `<svg class="wchart" viewBox="0 0 ${W} ${H}" role="img" aria-label="인바디 추이">
+        <defs>
+          <linearGradient id="ibAreaGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="${stroke}" stop-opacity="0.16"/>
+            <stop offset="100%" stop-color="${stroke}" stop-opacity="0.0"/>
+          </linearGradient>
+        </defs>
+        ${ticks.map((v) => `<line x1="${pl}" x2="${W - pr}" y1="${Y(v)}" y2="${Y(v)}" stroke="#E4E4E7" stroke-width="1" stroke-dasharray="3 3"/><text x="${pl - 8}" y="${Y(v) + 4}" text-anchor="end">${v}</text>`).join("")}
+        <path d="${area}" fill="url(#ibAreaGrad)"/>
+        <path d="${path}" fill="none" stroke="${stroke}" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
+        ${L.map((p) => `<circle cx="${X(p.date)}" cy="${Y(valOf(p))}" r="3" fill="${stroke}"/>`).join("")}
+        <circle cx="${X(last.date)}" cy="${Y(valOf(last))}" r="5.2" fill="#FFFFFF" stroke="${stroke}" stroke-width="2.8"/>
+        <text x="${pl}" y="${H - 6}">${lab(L[0].date)}</text>
+        <text x="${W - pr}" y="${H - 6}" text-anchor="end">${lab(last.date)}</text>
+      </svg>`;
+    }
+
+    const recent = [...list].reverse().slice(0, 6);
+    listEl.innerHTML = recent.map((item) => {
+      const parts = [];
+      if (item.smm != null) parts.push(`근육 ${item.smm}kg`);
+      if (item.pbf != null) parts.push(`체지방 ${item.pbf}%`);
+      const [, mm, dd] = item.date.split("-").map(Number);
+      return `
+        <div class="inbody-row">
+          <span class="inbody-row-date num">${mm}/${dd}</span>
+          <span class="inbody-row-vals num">
+            <span>${parts.join("  ")}</span>
+            <button type="button" class="x" data-rminbody="${esc(item.date)}" aria-label="${item.date} 기록 삭제">×</button>
+          </span>
+        </div>
+      `;
+    }).join("");
+  }
+
   function renderProgress() {
     const wp = computeWeightProgress();
     const el = $("lostTotal");
@@ -859,6 +992,7 @@
       <div><span>목표까지</span><b>${wp.remainKg}<small> kg</small></b></div>
       <div><span>달성률</span><b>${wp.pct < 10 ? r1(wp.pct) : Math.round(wp.pct)}<small> %</small></b></div>
     `;
+    renderInbody();
 
     const list = wp.weighIns;
     if (list.length < 2) { $("wchart").innerHTML = ""; return; }
@@ -1905,6 +2039,15 @@
       S.meal = prevMeal;
       S.reco = [];
       renderReco();
+    } else if (d.ibmetric) {
+      S.inbodyMetric = d.ibmetric === "pbf" ? "pbf" : "smm";
+      renderInbody();
+    } else if (d.rminbody) {
+      const nextList = getInbody().filter((x) => x.date !== d.rminbody);
+      const nextSettings = { ...(S.member.settings || {}), inbody: nextList };
+      S.member.settings = nextSettings;
+      renderInbody();
+      saveMemberProfile({ settings: nextSettings }).catch((err) => toast(err.message));
     } else if (d.member) {
       openMemberSheet(d.member);
     }
@@ -1955,6 +2098,57 @@
       saveCurrentDay();
       render();
     };
+  }
+
+  // InBody record toggle & form
+  const setInbodyOpen = (open) => {
+    $("inbodyFormWrap")?.classList.toggle("is-shown", open);
+    if ($("toggleInbodyBtn")) $("toggleInbodyBtn").hidden = open;
+    if (open) {
+      if ($("ib_date") && !$("ib_date").value) $("ib_date").value = ymd(new Date());
+      $("ib_smm")?.focus();
+    }
+  };
+  if ($("toggleInbodyBtn")) $("toggleInbodyBtn").onclick = () => setInbodyOpen(true);
+  if ($("cancelInbodyBtn")) $("cancelInbodyBtn").onclick = () => {
+    $("inbodyForm")?.reset();
+    setInbodyOpen(false);
+  };
+  if ($("inbodyForm")) {
+    $("inbodyForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const date = ($("ib_date")?.value || ymd(new Date())).slice(0, 10);
+      const smmRaw = $("ib_smm")?.value.trim() || "";
+      const pbfRaw = $("ib_pbf")?.value.trim() || "";
+      const smm = smmRaw !== "" ? num(smmRaw) : null;
+      const pbf = pbfRaw !== "" ? num(pbfRaw) : null;
+      if (smm == null && pbf == null) {
+        toast("골격근량 또는 체지방률을 입력해 주세요");
+        return;
+      }
+      if (smm != null && (smm < 5 || smm > 100)) {
+        toast("골격근량을 kg 단위로 확인해 주세요");
+        return;
+      }
+      if (pbf != null && (pbf < 2 || pbf > 70)) {
+        toast("체지방률을 % 단위로 확인해 주세요");
+        return;
+      }
+      const nextList = getInbody().filter((x) => x.date !== date);
+      nextList.push({ date, smm: smm != null ? r1(smm) : null, pbf: pbf != null ? r1(pbf) : null });
+      nextList.sort((a, b) => (a.date < b.date ? -1 : 1));
+      const nextSettings = { ...(S.member.settings || {}), inbody: nextList };
+      S.member.settings = nextSettings;
+      $("inbodyForm").reset();
+      setInbodyOpen(false);
+      renderInbody();
+      try {
+        await saveMemberProfile({ settings: nextSettings });
+        toast("인바디 기록을 저장했어요");
+      } catch (err) {
+        toast(err.message || "저장에 실패했어요");
+      }
+    });
   }
 
   $("weightIn").addEventListener("change", (e) => {

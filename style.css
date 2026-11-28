@@ -2864,3 +2864,94 @@ button.brand:active {
   overscroll-behavior-x: none;
   max-width: 100%;
 }
+
+/* ---------- InBody Card ---------- */
+.inbody-form {
+  padding-bottom: 14px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--divider);
+}
+.inbody-tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.inbody-tile {
+  padding: 14px;
+  border-radius: 16px;
+  background: var(--fill);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.inbody-tile span {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.inbody-tile b {
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--ink);
+  letter-spacing: -0.02em;
+}
+.inbody-tile small {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.inbody-delta {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--sub);
+}
+.inbody-delta.is-accent {
+  color: var(--red);
+}
+.inbody-tabs {
+  display: inline-flex;
+  gap: 6px;
+  margin-top: 14px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--fill);
+}
+.inbody-tabs button {
+  padding: 6px 12px;
+  border-radius: 9px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.inbody-tabs button[aria-pressed="true"] {
+  background: #FFFFFF;
+  color: var(--ink);
+  box-shadow: 0 1px 3px rgba(17, 17, 17, 0.08);
+}
+.inbody-list {
+  margin-top: 12px;
+}
+.inbody-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 0;
+  border-top: 1px solid var(--divider);
+  font-size: 13px;
+  color: var(--ink);
+}
+.inbody-row:first-child {
+  border-top: 0;
+}
+.inbody-row-date {
+  color: var(--muted);
+  font-weight: 600;
+}
+.inbody-row-vals {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 700;
+}

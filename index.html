@@ -398,6 +398,34 @@
             <div id="wchart"></div>
           </div>
 
+          <!-- InBody (SMM & Body Fat %) Card -->
+          <div class="card" id="inbodySec">
+            <div class="card-head">
+              <h3>인바디</h3>
+              <button type="button" class="link-btn" id="toggleInbodyBtn">기록 추가</button>
+            </div>
+            <div class="reveal-wrap" id="inbodyFormWrap">
+              <div class="reveal-inner">
+                <form id="inbodyForm" class="form inbody-form">
+                  <label class="wide">측정일<input id="ib_date" type="date" required></label>
+                  <label class="half">골격근량 kg<input id="ib_smm" inputmode="decimal"></label>
+                  <label class="half">체지방률 %<input id="ib_pbf" inputmode="decimal"></label>
+                  <div class="actions">
+                    <button type="button" class="ghost" id="cancelInbodyBtn">취소</button>
+                    <button type="submit" class="primary grow" id="saveInbodyBtn">저장</button>
+                  </div>
+                </form>
+              </div>
+            </div>
+            <div id="inbodyStats"></div>
+            <div class="inbody-tabs" id="inbodyMetricSeg" hidden>
+              <button type="button" data-ibmetric="smm" aria-pressed="true">골격근량</button>
+              <button type="button" data-ibmetric="pbf" aria-pressed="false">체지방률</button>
+            </div>
+            <div id="inbodyChart"></div>
+            <div id="inbodyList" class="inbody-list"></div>
+          </div>
+
           <!-- Monthly Calendar Card -->
           <div class="card" id="calSec">
             <div class="card-head">
