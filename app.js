@@ -987,7 +987,7 @@
     // Cheer target dropdown
     const prevVal = $("cheerTo").value;
     const others = members.filter((m) => !m.is_me);
-    $("cheerTo").innerHTML = `<option value="">모임 전체</option>` + others.map((m) => `<option value="${esc(m.id)}">${esc(nickOf(m))}에게</option>`).join("");
+    $("cheerTo").innerHTML = `<option value="">클럽 전체</option>` + others.map((m) => `<option value="${esc(m.id)}">${esc(nickOf(m))}에게</option>`).join("");
     if ([...$("cheerTo").options].some((o) => o.value === prevVal)) $("cheerTo").value = prevVal;
 
     // Cheers feed
@@ -1214,7 +1214,7 @@
     try {
       const list = await callRpc("rpc_get_hot_clubs", { p_limit: 5, p_today: ymd(new Date()) });
       if (!Array.isArray(list) || !list.length) {
-        el.innerHTML = `<div class="empty">아직 활동 중인 모임이 없어요</div>`;
+        el.innerHTML = `<div class="empty">아직 활동 중인 클럽이 없어요</div>`;
         return;
       }
       el.innerHTML = list.map((c, idx) => {
@@ -1233,7 +1233,7 @@
         `;
       }).join("");
     } catch {
-      el.innerHTML = `<div class="empty">아직 활동 중인 모임이 없어요</div>`;
+      el.innerHTML = `<div class="empty">아직 활동 중인 클럽이 없어요</div>`;
     }
   }
 
@@ -1422,7 +1422,7 @@
     const name = $("l_name").value.trim();
     const pin = $("l_pin").value.trim();
     if (!code || !name || !/^\d{4,6}$/.test(pin)) {
-      toast("방 번호, 닉네임, 비밀번호(숫자 4~6자리)를 확인해 주세요");
+      toast("참여 코드, 닉네임, 비밀번호(숫자 4~6자리)를 확인해 주세요");
       return;
     }
     const btn = $("loginSubmit");
@@ -2071,10 +2071,10 @@
     try {
       await navigator.clipboard.writeText(shareUrl);
       toast(location.protocol.startsWith("http")
-        ? `초대 링크를 복사했어요 (방 번호: ${code})`
-        : `방 번호 ${code} 복사했어요`);
+        ? `초대 링크를 복사했어요 (참여 코드: ${code})`
+        : `참여 코드 ${code} 복사했어요`);
     } catch {
-      toast(`방 번호: ${code}`);
+      toast(`참여 코드: ${code}`);
     }
   };
   $("copyCodeBtn").onclick = copyInviteCode;
