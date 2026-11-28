@@ -2000,13 +2000,41 @@
     `;
   }
 
+  function renderAiLoading() {
+    const box = $("aiPreview");
+    if (!box) return;
+    box.hidden = false;
+    box.innerHTML = `
+      <div class="ai-loading" role="status" aria-live="polite">
+        <div class="ai-loading-head">
+          <span class="ai-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span>영양성분을 계산하고 있어요</span>
+        </div>
+        <div class="skel-rows" aria-hidden="true">
+          <div class="skel-row">
+            <div class="skel-lines"><div class="skel-bar w-lg"></div><div class="skel-bar w-md"></div></div>
+            <div class="skel-bar w-sm"></div>
+          </div>
+          <div class="skel-row">
+            <div class="skel-lines"><div class="skel-bar w-md"></div><div class="skel-bar w-lg"></div></div>
+            <div class="skel-bar w-sm"></div>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
   async function runAiMealParse({ text = "", audioBase64 = "", mimeType = "" }) {
     if (S.aiBusy) return;
     S.aiBusy = true;
     const parseBtn = $("aiParseBtn");
     const voiceBtn = $("voiceBtn");
-    if (parseBtn) { parseBtn.disabled = true; parseBtn.textContent = "분석 중..."; }
+    if (parseBtn) {
+      parseBtn.disabled = true;
+      parseBtn.innerHTML = `<span class="btn-spin" aria-hidden="true"></span><span>분석 중</span>`;
+    }
     if (voiceBtn) voiceBtn.disabled = true;
+    renderAiLoading();
 
     try {
       const res = await callParseMealEdge({ text, audioBase64, mimeType });
@@ -2026,6 +2054,7 @@
       renderAiPreview();
     } catch (err) {
       toast(err.message || "식단 분석에 실패했어요");
+      renderAiPreview();
     } finally {
       S.aiBusy = false;
       if (parseBtn) { parseBtn.disabled = false; parseBtn.textContent = "분석하기"; }
