@@ -1294,20 +1294,15 @@
   }
 
   function syncAuthReveals() {
-    // Reveal smoothly once the user starts typing or choosing, and stay visible while editing (fade out only when cleared)
+    // Reveal smoothly once the user starts typing, and stay visible while editing (fade out only when cleared)
     const lOk = !!($("l_name")?.value.trim() || $("l_pin")?.value.trim());
     $("loginActionWrap")?.classList.toggle("is-shown", lOk);
 
     const s1Ok = !!($("s_name")?.value.trim() || $("s_pin")?.value.trim());
     $("step1NextWrap")?.classList.toggle("is-shown", s1Ok);
 
-    const isJoin = S.clubMode === "join";
-    $("s_code_wrap")?.classList.toggle("is-shown", isJoin);
-    const s2Ok = S.clubMode === "solo" || isJoin;
-    $("step2NextWrap")?.classList.toggle("is-shown", s2Ok);
-
-    const s3Ok = !!($("s_height")?.value.trim() || $("s_weight")?.value.trim() || $("s_goal_weight")?.value.trim());
-    $("step3SubmitWrap")?.classList.toggle("is-shown", s3Ok);
+    const s2Ok = !!($("s_height")?.value.trim() || $("s_weight")?.value.trim() || $("s_goal_weight")?.value.trim());
+    $("step2SubmitWrap")?.classList.toggle("is-shown", s2Ok);
   }
 
   function showAuth(bannerMsg = "") {
@@ -1316,8 +1311,6 @@
     const reg = loadDeviceMember();
     if (reg?.name && $("l_name") && !$("l_name").value) $("l_name").value = reg.name;
     if (inviteCodeParam && !reg) {
-      if ($("s_code")) $("s_code").value = inviteCodeParam;
-      S.clubMode = "join";
       S.authTab = "signup";
       S.signupStep = 1;
     } else if (reg) {
@@ -1327,7 +1320,7 @@
       $("authBanner").textContent = bannerMsg;
       $("authBanner").hidden = false;
     } else if (inviteCodeParam && !reg) {
-      $("authBanner").textContent = `참여 코드 ${inviteCodeParam}로 초대받았어요. 닉네임과 비밀번호를 입력해 주세요!`;
+      $("authBanner").textContent = "초대 링크로 접속했어요! 가입하면 바로 친구 클럽에 합류돼요.";
       $("authBanner").hidden = false;
     } else {
       $("authBanner").hidden = true;
@@ -1335,17 +1328,6 @@
     setAuthTab(S.authTab);
     syncAuthReveals();
     loadHotClubs();
-  }
-
-  function setClubMode(mode) {
-    S.clubMode = (mode === "join" || mode === "solo") ? mode : null;
-    document.querySelectorAll("[data-clubmode]").forEach((b) => {
-      b.setAttribute("aria-pressed", String(b.dataset.clubmode === S.clubMode));
-    });
-    const isJoin = S.clubMode === "join";
-    if ($("s_show_weight_wrap")) $("s_show_weight_wrap").hidden = !isJoin;
-    if ($("signupSubmit")) $("signupSubmit").textContent = isJoin ? "참여하고 시작하기" : "혼자 시작하기";
-    syncAuthReveals();
   }
 
   function setSignupStep(step) {
@@ -1357,13 +1339,13 @@
         const desc = $("deviceLockDesc");
         if (desc) desc.textContent = `한 기기당 한 명만 가입할 수 있어요. 기존 계정(${reg.name})으로 로그인해 주세요.`;
       }
-      [1, 2, 3].forEach((n) => { const p = $(`signupStep${n}`); if (p) p.hidden = true; });
+      [1, 2].forEach((n) => { const p = $(`signupStep${n}`); if (p) p.hidden = true; });
       return;
     }
     if (lockBox) lockBox.hidden = true;
 
-    S.signupStep = Math.max(1, Math.min(3, step));
-    [1, 2, 3].forEach((n) => {
+    S.signupStep = Math.max(1, Math.min(2, step));
+    [1, 2].forEach((n) => {
       const pane = $(`signupStep${n}`);
       if (!pane) return;
       const show = S.signupStep === n;
@@ -1371,10 +1353,9 @@
       pane.classList.remove("step-enter");
       if (show) { void pane.offsetWidth; pane.classList.add("step-enter"); }
     });
-    if (S.signupStep === 2) setClubMode(S.clubMode);
-    if (S.signupStep === 3) {
+    if (S.signupStep === 2) {
       if (!$("s_goal_date").value) $("s_goal_date").value = shift(ymd(new Date()), 90);
-      setClubMode(S.clubMode);
+      if ($("signupSubmit")) $("signupSubmit").textContent = inviteCodeParam ? "클럽 합류하고 시작하기" : "시작하기";
       updateSignupPreview();
     }
     syncAuthReveals();
@@ -1496,25 +1477,8 @@
     };
   }
   if ($("step2Back")) $("step2Back").onclick = () => setSignupStep(1);
-  if ($("step2Next")) {
-    $("step2Next").onclick = () => {
-      if (S.clubMode === "join" && !$("s_code").value.trim()) {
-        toast("친구에게 받은 참여 코드를 입력해 주세요");
-        $("s_code").focus();
-        return;
-      }
-      setSignupStep(3);
-    };
-  }
-  if ($("step3Back")) $("step3Back").onclick = () => setSignupStep(2);
-  document.querySelectorAll("[data-clubmode]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      setClubMode(btn.dataset.clubmode);
-      if (btn.dataset.clubmode === "join") $("s_code")?.focus();
-    });
-  });
 
-  ["l_name", "l_pin", "s_name", "s_pin", "s_code"].forEach((id) => {
+  ["l_name", "l_pin", "s_name", "s_pin"].forEach((id) => {
     $(id)?.addEventListener("input", syncAuthReveals);
     $(id)?.addEventListener("change", syncAuthReveals);
   });
@@ -1567,8 +1531,8 @@
       setAuthTab("login");
       return;
     }
-    const isJoin = S.clubMode === "join";
-    const code = isJoin ? $("s_code").value.trim().toUpperCase() : genGroupCode();
+    const isJoin = !!inviteCodeParam;
+    const code = isJoin ? inviteCodeParam : genGroupCode();
     const name = $("s_name").value.trim();
     const pin = $("s_pin").value.trim();
     const sex = $("s_sex").value;
@@ -1577,7 +1541,7 @@
     const goalWeight = num($("s_goal_weight").value);
     const goalDate = $("s_goal_date").value;
     const startDate = ymd(new Date());
-    const showWeight = isJoin ? $("s_show_weight").checked : false;
+    const showWeight = false;
 
     if (!code || !name || !/^\d{4,6}$/.test(pin)) {
       toast("닉네임과 비밀번호(숫자 4~6자리)를 입력해 주세요");

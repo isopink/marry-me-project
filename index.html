@@ -54,7 +54,7 @@
           </div>
         </form>
 
-        <!-- 3-Step Friendly Onboarding Form -->
+        <!-- 2-Step Friendly Onboarding Form -->
         <form id="signupForm" class="form" novalidate hidden>
           <!-- Device Already Registered Lock State -->
           <div class="wide device-lock" id="deviceLockBox" hidden>
@@ -66,7 +66,7 @@
           <!-- Step 1: Nickname & Password -->
           <div class="wide step-pane" id="signupStep1">
             <div class="step-head">
-              <span class="step-badge num">1 / 3</span>
+              <span class="step-badge num">1 / 2</span>
               <h4>닉네임과 비밀번호를 정해 주세요</h4>
             </div>
             <div class="form">
@@ -80,42 +80,11 @@
             </div>
           </div>
 
-          <!-- Step 2: Solo or Join Club -->
+          <!-- Step 2: Body & Goal -->
           <div class="wide step-pane" id="signupStep2" hidden>
             <div class="step-head">
               <button type="button" class="step-back" id="step2Back">← 이전</button>
-              <span class="step-badge num">2 / 3</span>
-            </div>
-            <h4 class="step-q">같이 하는 클럽이 있나요?</h4>
-            <div class="choice-stack" role="radiogroup" aria-label="클럽 여부">
-              <button type="button" class="choice-card" data-clubmode="solo" aria-pressed="false">
-                <strong>없어요, 혼자 할래요</strong>
-                <span>개인 기록으로 바로 시작해요</span>
-              </button>
-              <button type="button" class="choice-card" data-clubmode="join" aria-pressed="false">
-                <strong>있어요, 참여 코드 입력</strong>
-                <span>친구에게 받은 코드로 함께해요</span>
-              </button>
-            </div>
-            <div class="reveal-wrap" id="s_code_wrap">
-              <div class="reveal-inner">
-                <div class="step-code-wrap">
-                  <label class="wide">참여 코드<input id="s_code" autocomplete="off" autocapitalize="characters"></label>
-                </div>
-              </div>
-            </div>
-            <div class="reveal-wrap" id="step2NextWrap">
-              <div class="reveal-inner">
-                <div class="actions"><button type="button" class="primary full" id="step2Next">다음</button></div>
-              </div>
-            </div>
-          </div>
-
-          <!-- Step 3: Body & Goal -->
-          <div class="wide step-pane" id="signupStep3" hidden>
-            <div class="step-head">
-              <button type="button" class="step-back" id="step3Back">← 이전</button>
-              <span class="step-badge num">3 / 3</span>
+              <span class="step-badge num">2 / 2</span>
             </div>
             <h4 class="step-q">목표를 알려 주세요</h4>
             <div class="form">
@@ -129,12 +98,11 @@
               <label class="half">현재 체중 (kg)<input id="s_weight" inputmode="decimal"></label>
               <label class="half">목표 체중 (kg)<input id="s_goal_weight" inputmode="decimal"></label>
               <label class="wide">목표 기한<input id="s_goal_date" type="date"></label>
-              <label class="check wide" id="s_show_weight_wrap" hidden><input type="checkbox" id="s_show_weight"> 클럽에 내 체중 공개하기</label>
               <div id="signupPreview" class="wide plan-preview" hidden></div>
               <div id="signupWarn" class="wide warn-box" hidden></div>
-              <div class="wide reveal-wrap" id="step3SubmitWrap">
+              <div class="wide reveal-wrap" id="step2SubmitWrap">
                 <div class="reveal-inner">
-                  <div class="actions"><button type="submit" class="primary full" id="signupSubmit">혼자 시작하기</button></div>
+                  <div class="actions"><button type="submit" class="primary full" id="signupSubmit">시작하기</button></div>
                 </div>
               </div>
             </div>
