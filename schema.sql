@@ -7,8 +7,11 @@
 CREATE TABLE IF NOT EXISTS public.groups (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   code text UNIQUE NOT NULL,
+  name text NOT NULL DEFAULT 'Marry Me 클럽',
   created_at timestamptz NOT NULL DEFAULT now()
 );
+
+ALTER TABLE public.groups ADD COLUMN IF NOT EXISTS name text NOT NULL DEFAULT 'Marry Me 클럽';
 
 CREATE TABLE IF NOT EXISTS public.members (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -106,7 +109,8 @@ CREATE OR REPLACE FUNCTION public.rpc_create_group(
   p_goal_date date,
   p_start_date date DEFAULT CURRENT_DATE,
   p_show_weight boolean DEFAULT false,
-  p_settings jsonb DEFAULT '{}'::jsonb
+  p_settings jsonb DEFAULT '{}'::jsonb,
+  p_club_name text DEFAULT NULL
 )
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -116,6 +120,7 @@ AS $$
 DECLARE
   v_code text := upper(trim(p_code));
   v_name text := trim(p_name);
+  v_club_name text := COALESCE(NULLIF(trim(COALESCE(p_club_name, '')), ''), v_name || '의 클럽');
   v_group public.groups;
   v_member public.members;
   v_token text;
@@ -130,8 +135,8 @@ BEGIN
     RAISE EXCEPTION '이미 사용 중인 초대 코드예요. 다시 시도해 주세요.';
   END IF;
 
-  INSERT INTO public.groups (code)
-  VALUES (v_code)
+  INSERT INTO public.groups (code, name)
+  VALUES (v_code, left(v_club_name, 30))
   RETURNING * INTO v_group;
 
   INSERT INTO public.members (
@@ -150,7 +155,7 @@ BEGIN
 
   RETURN jsonb_build_object(
     'token', v_token,
-    'group', jsonb_build_object('id', v_group.id, 'code', v_group.code, 'created_at', v_group.created_at),
+    'group', jsonb_build_object('id', v_group.id, 'code', v_group.code, 'name', v_group.name, 'created_at', v_group.created_at),
     'member', public._member_json(v_member)
   );
 END;
@@ -211,7 +216,7 @@ BEGIN
 
   RETURN jsonb_build_object(
     'token', v_token,
-    'group', jsonb_build_object('id', v_group.id, 'code', v_group.code, 'created_at', v_group.created_at),
+    'group', jsonb_build_object('id', v_group.id, 'code', v_group.code, 'name', v_group.name, 'created_at', v_group.created_at),
     'member', public._member_json(v_member)
   );
 END;
@@ -253,7 +258,7 @@ BEGIN
 
   RETURN jsonb_build_object(
     'token', v_token,
-    'group', jsonb_build_object('id', v_group.id, 'code', v_group.code, 'created_at', v_group.created_at),
+    'group', jsonb_build_object('id', v_group.id, 'code', v_group.code, 'name', v_group.name, 'created_at', v_group.created_at),
     'member', public._member_json(v_member)
   );
 END;
@@ -310,7 +315,7 @@ BEGIN
   WHERE d.member_id = v_member.id;
 
   RETURN jsonb_build_object(
-    'group', jsonb_build_object('id', v_group.id, 'code', v_group.code, 'created_at', v_group.created_at),
+    'group', jsonb_build_object('id', v_group.id, 'code', v_group.code, 'name', v_group.name, 'created_at', v_group.created_at),
     'member', public._member_json(v_member),
     'logs', v_logs
   );
@@ -625,8 +630,58 @@ BEGIN
 END;
 $$;
 
+-- 12b. RPC: Public hot clubs leaderboard for landing page (never exposes invite codes or personal weights)
+CREATE OR REPLACE FUNCTION public.rpc_get_hot_clubs(
+  p_limit int DEFAULT 5,
+  p_today date DEFAULT CURRENT_DATE
+)
+RETURNS jsonb
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  WITH club_stats AS (
+    SELECT
+      g.id,
+      g.name AS club_name,
+      COUNT(DISTINCT m.id) AS member_count,
+      COUNT(DISTINCT CASE
+        WHEN d.date >= p_today - 6 AND d.date <= p_today AND jsonb_array_length(COALESCE(d.items, '[]'::jsonb)) > 0
+        THEN (d.member_id::text || ':' || d.date::text)
+      END) AS week_logs,
+      COALESCE(SUM(CASE
+        WHEN d.date < p_today AND jsonb_array_length(COALESCE(d.items, '[]'::jsonb)) > 0 THEN
+          (CASE WHEN d.day_type = 'rest'
+            THEN COALESCE((m.settings->'tdee'->>'rest')::numeric, 2000)
+            ELSE COALESCE((m.settings->'tdee'->>'train')::numeric, 2500)
+          END) - COALESCE((d.totals->>'kcal')::numeric, 0)
+        ELSE 0
+      END), 0) AS total_def
+    FROM public.groups g
+    LEFT JOIN public.members m ON m.group_id = g.id
+    LEFT JOIN public.day_logs d ON d.member_id = m.id
+    GROUP BY g.id, g.name
+  )
+  SELECT COALESCE(jsonb_agg(
+    jsonb_build_object(
+      'club_name', club_name,
+      'member_count', member_count,
+      'week_logs', week_logs,
+      'total_lost_kg', ROUND((total_def / 7700.0)::numeric, 2)
+    )
+    ORDER BY week_logs DESC, total_def DESC, member_count DESC
+  ), '[]'::jsonb)
+  FROM (
+    SELECT * FROM club_stats
+    WHERE member_count > 0
+    ORDER BY week_logs DESC, total_def DESC, member_count DESC
+    LIMIT LEAST(GREATEST(COALESCE(p_limit, 5), 1), 10)
+  ) top_clubs;
+$$;
+
 -- 13. Grant execute permissions to anon & authenticated
-GRANT EXECUTE ON FUNCTION public.rpc_create_group(text, text, text, text, numeric, numeric, numeric, date, date, boolean, jsonb) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.rpc_create_group(text, text, text, text, numeric, numeric, numeric, date, date, boolean, jsonb, text) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.rpc_get_hot_clubs(int, date) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.rpc_join_group(text, text, text, text, numeric, numeric, numeric, date, date, boolean, jsonb) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.rpc_login(text, text, text) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.rpc_logout(text) TO anon, authenticated;

@@ -43,6 +43,7 @@
 
       <!-- Signup (Create / Join) Form -->
       <form id="signupForm" class="form" hidden>
+        <label class="wide" id="s_club_name_wrap">클럽 이름<input id="s_club_name" maxlength="30" placeholder="예: 여름까지 -15kg 클럽 (비우면 자동 지정)"></label>
         <label class="wide" id="s_code_wrap" hidden>그룹 초대 코드<input id="s_code" autocomplete="off" autocapitalize="characters" placeholder="친구에게 받은 초대 코드"></label>
         <label class="half">이름<input id="s_name" required maxlength="20" placeholder="닉네임 또는 이름"></label>
         <label class="half">PIN (4~6자리)<input id="s_pin" type="password" inputmode="numeric" pattern="[0-9]{4,6}" minlength="4" maxlength="6" required placeholder="숫자 4~6자리"></label>
@@ -61,6 +62,11 @@
         <div id="signupWarn" class="wide warn-box" hidden></div>
         <div class="actions"><button type="submit" class="primary" id="signupSubmit">클럽 만들고 시작하기</button></div>
       </form>
+    </div>
+
+    <div class="lb-card" id="hotClubsCard">
+      <h3>🔥 지금 핫한 클럽 <span>최근 7일 활동 기준</span></h3>
+      <div id="hotClubsList"><div class="empty">불러오는 중…</div></div>
     </div>
   </div>
 

@@ -1,4 +1,4 @@
-const CACHE_NAME = "marry-me-shell-v1";
+const CACHE_NAME = "marry-me-shell-v2";
 const SHELL_ASSETS = [
   "./",
   "./index.html",

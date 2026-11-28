@@ -483,6 +483,12 @@
       DEMO_DB.cheers.unshift(c);
       return c;
     }
+    if (fn === "rpc_get_hot_clubs") {
+      return [
+        { club_name: "Marry Me 클럽", member_count: 2, week_logs: 12, total_lost_kg: 1.48 },
+        { club_name: "여름까지 -10kg", member_count: 3, week_logs: 9, total_lost_kg: 0.95 },
+      ];
+    }
     return true;
   }
 
@@ -772,7 +778,7 @@
     const todayStr = ymd(new Date());
     const members = S.club.members || [];
     $("clubCode").textContent = S.group.code;
-    $("clubSub").textContent = `${members.length}명 참여 중`;
+    $("clubSub").textContent = `${S.group.name ? S.group.name + " · " : ""}${members.length}명 참여 중`;
 
     // Today's winner
     const winner = calcTodayWinner(members, todayStr);
@@ -991,7 +997,7 @@
       </div>
     `).join("") || `<div class="empty">저장된 음식이 없어요</div>`;
 
-    $("accountInfo").textContent = `${S.member.name} · 클럽 코드 ${S.group?.code || "—"}`;
+    $("accountInfo").textContent = `${S.member.name} · ${S.group?.name || "클럽"} (${S.group?.code || "—"})`;
   }
 
   function openSettings() {
@@ -1064,6 +1070,35 @@
   }
 
   /* ---------- Auth UI ---------- */
+  async function loadHotClubs() {
+    const el = $("hotClubsList");
+    if (!el) return;
+    try {
+      const list = await callRpc("rpc_get_hot_clubs", { p_limit: 5, p_today: ymd(new Date()) });
+      if (!Array.isArray(list) || !list.length) {
+        el.innerHTML = `<div class="empty">아직 활동 중인 클럽이 없어요. 첫 클럽을 만들어 보세요!</div>`;
+        return;
+      }
+      el.innerHTML = list.map((c, idx) => {
+        const medal = idx === 0 ? "🥇" : idx === 1 ? "🥈" : idx === 2 ? "🥉" : String(idx + 1);
+        const lost = Number(c.total_lost_kg) || 0;
+        const lostStr = `${lost > 0 ? "−" : lost < 0 ? "+" : ""}${Math.abs(lost).toFixed(2)} kg`;
+        return `
+          <div class="lb-row">
+            <div class="lb-rank num">${medal}</div>
+            <div>
+              <div><strong>${esc(c.club_name)}</strong></div>
+              <div class="lb-sub num">${c.member_count}명 · 최근 7일 기록 ${c.week_logs}회</div>
+            </div>
+            <div class="lb-val num">${lostStr}</div>
+          </div>
+        `;
+      }).join("");
+    } catch {
+      el.innerHTML = `<div class="empty">아직 활동 중인 클럽이 없어요.</div>`;
+    }
+  }
+
   function showAuth(bannerMsg = "") {
     $("appView").hidden = true;
     $("authView").hidden = false;
@@ -1074,6 +1109,7 @@
       $("authBanner").hidden = true;
     }
     setAuthTab(S.authTab);
+    loadHotClubs();
   }
 
   function showApp() {
@@ -1090,6 +1126,7 @@
     const isLogin = tab === "login";
     $("loginForm").hidden = !isLogin;
     $("signupForm").hidden = isLogin;
+    $("s_club_name_wrap").hidden = tab !== "create";
     $("s_code_wrap").hidden = tab !== "join";
     $("s_code").required = tab === "join";
     $("signupSubmit").textContent = tab === "join" ? "클럽 참여하고 시작하기" : "클럽 만들고 시작하기";
@@ -1230,7 +1267,7 @@
     try {
       const pinHash = await hashPin(code, name, pin);
       const rpcName = isJoin ? "rpc_join_group" : "rpc_create_group";
-      const res = await callRpc(rpcName, {
+      const payload = {
         p_code: code,
         p_name: name,
         p_pin_hash: pinHash,
@@ -1242,7 +1279,9 @@
         p_start_date: startDate,
         p_show_weight: showWeight,
         p_settings: settings,
-      });
+      };
+      if (!isJoin) payload.p_club_name = $("s_club_name").value.trim() || null;
+      const res = await callRpc(rpcName, payload);
       saveSession(res.token);
       await loadMe(res.token);
       toast(isJoin ? "클럽에 참여했어요!" : `클럽이 생성됐어요! 초대 코드: ${res.group.code}`);
