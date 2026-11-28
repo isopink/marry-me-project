@@ -45,9 +45,8 @@
 
         <!-- Login Form -->
         <form id="loginForm" class="form">
-          <label class="half">닉네임<input id="l_name" required maxlength="20"></label>
-          <label class="half">비밀번호<input id="l_pin" type="password" inputmode="numeric" pattern="[0-9]{4,6}" minlength="4" maxlength="6" required></label>
-          <label class="wide">참여 코드<input id="l_code" required autocomplete="off" autocapitalize="characters"></label>
+          <label class="wide">닉네임<input id="l_name" required maxlength="20"></label>
+          <label class="wide">비밀번호<input id="l_pin" type="password" inputmode="numeric" pattern="[0-9]{4,6}" minlength="4" maxlength="6" required></label>
           <div class="wide reveal-wrap" id="loginActionWrap">
             <div class="reveal-inner">
               <div class="actions"><button type="submit" class="primary full" id="loginSubmit">로그인</button></div>
@@ -382,8 +381,7 @@
             <div class="reveal-wrap" id="joinClubWrap">
               <div class="reveal-inner">
                 <form id="joinClubForm" class="form" style="padding-top:6px">
-                  <label class="half">참여 코드<input id="jc_code" required autocomplete="off" autocapitalize="characters"></label>
-                  <label class="half">내 비밀번호<input id="jc_pin" type="password" inputmode="numeric" pattern="[0-9]{4,6}" minlength="4" maxlength="6" required></label>
+                  <label class="wide">참여 코드<input id="jc_code" required autocomplete="off" autocapitalize="characters"></label>
                   <div class="wide" style="font-size:12px;color:var(--muted)">지금까지 기록한 식단과 체중은 그대로 옮겨져요</div>
                   <div class="actions">
                     <button type="button" class="ghost" id="cancelJoinClubBtn">취소</button>

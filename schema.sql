@@ -138,6 +138,9 @@ BEGIN
   IF char_length(v_name) < 1 OR char_length(v_name) > 20 THEN
     RAISE EXCEPTION '닉네임은 1~20자여야 해요.';
   END IF;
+  IF EXISTS (SELECT 1 FROM public.members WHERE lower(name) = lower(v_name)) THEN
+    RAISE EXCEPTION '이미 사용 중인 닉네임이에요. 다른 닉네임을 입력해 주세요.';
+  END IF;
   IF v_device_id IS NOT NULL AND EXISTS (SELECT 1 FROM public.members WHERE device_id = v_device_id) THEN
     RAISE EXCEPTION '이 기기에는 이미 가입된 계정이 있어요. 기존 계정으로 로그인해 주세요.';
   END IF;
@@ -213,8 +216,8 @@ BEGIN
     RAISE EXCEPTION '이 기기에는 이미 가입된 계정이 있어요. 기존 계정으로 로그인해 주세요.';
   END IF;
 
-  IF EXISTS (SELECT 1 FROM public.members WHERE group_id = v_group.id AND name = v_name) THEN
-    RAISE EXCEPTION '클럽에 이미 같은 닉네임이 있어요. 다른 닉네임을 입력하거나 로그인해 주세요.';
+  IF EXISTS (SELECT 1 FROM public.members WHERE lower(name) = lower(v_name)) THEN
+    RAISE EXCEPTION '이미 사용 중인 닉네임이에요. 다른 닉네임을 입력하거나 로그인해 주세요.';
   END IF;
 
   INSERT INTO public.members (
@@ -239,11 +242,12 @@ BEGIN
 END;
 $$;
 
--- 6. RPC: Login with group code + name + hashed PIN
+-- 6. RPC: Login with nickname + hashed password (no join code required; auto-upgrades legacy hashes)
+DROP FUNCTION IF EXISTS public.rpc_login(text, text, text);
 CREATE OR REPLACE FUNCTION public.rpc_login(
-  p_code text,
   p_name text,
-  p_pin_hash text
+  p_pin_hash text,
+  p_legacy_pin_hash text DEFAULT NULL
 )
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -251,24 +255,32 @@ SECURITY DEFINER
 SET search_path = public
 AS $$
 DECLARE
-  v_code text := upper(trim(p_code));
-  v_name text := trim(p_name);
+  v_name text := trim(COALESCE(p_name, ''));
   v_group public.groups;
   v_member public.members;
   v_token text;
 BEGIN
-  SELECT * INTO v_group FROM public.groups WHERE code = v_code;
-  IF NOT FOUND THEN
-    RAISE EXCEPTION '초대 코드, 이름 또는 PIN을 확인해 주세요.';
-  END IF;
-
   SELECT * INTO v_member
   FROM public.members
-  WHERE group_id = v_group.id AND name = v_name AND pin_hash = p_pin_hash;
+  WHERE lower(name) = lower(v_name) AND pin_hash = p_pin_hash
+  LIMIT 1;
+
+  IF NOT FOUND AND p_legacy_pin_hash IS NOT NULL THEN
+    SELECT * INTO v_member
+    FROM public.members
+    WHERE lower(name) = lower(v_name) AND pin_hash = p_legacy_pin_hash
+    LIMIT 1;
+
+    IF FOUND THEN
+      UPDATE public.members SET pin_hash = p_pin_hash WHERE id = v_member.id RETURNING * INTO v_member;
+    END IF;
+  END IF;
 
   IF NOT FOUND THEN
-    RAISE EXCEPTION '초대 코드, 이름 또는 PIN을 확인해 주세요.';
+    RAISE EXCEPTION '닉네임 또는 비밀번호를 확인해 주세요.';
   END IF;
+
+  SELECT * INTO v_group FROM public.groups WHERE id = v_member.group_id;
 
   v_token := replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', '');
   INSERT INTO public.member_sessions (token, member_id) VALUES (v_token, v_member.id);
@@ -696,12 +708,11 @@ AS $$
   ) top_clubs;
 $$;
 
--- 12c. RPC: Switch / join another club later (preserves all existing day_logs, safely re-hashes PIN for new code)
+-- 12c. RPC: Switch / join another club later (preserves all existing day_logs)
+DROP FUNCTION IF EXISTS public.rpc_switch_group(text, text, text, text);
 CREATE OR REPLACE FUNCTION public.rpc_switch_group(
   p_token text,
-  p_new_code text,
-  p_old_pin_hash text,
-  p_new_pin_hash text
+  p_new_code text
 )
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -723,10 +734,6 @@ BEGIN
     RAISE EXCEPTION 'UNAUTHORIZED';
   END IF;
 
-  IF v_me.pin_hash <> p_old_pin_hash THEN
-    RAISE EXCEPTION '비밀번호가 일치하지 않아요.';
-  END IF;
-
   SELECT * INTO v_new_group FROM public.groups WHERE code = v_new_code;
   IF NOT FOUND THEN
     RAISE EXCEPTION '존재하지 않는 참여 코드예요.';
@@ -736,14 +743,10 @@ BEGIN
     RAISE EXCEPTION '이미 참여 중인 클럽이에요.';
   END IF;
 
-  IF EXISTS (SELECT 1 FROM public.members WHERE group_id = v_new_group.id AND name = v_me.name) THEN
-    RAISE EXCEPTION '해당 클럽에 이미 같은 닉네임이 있어요.';
-  END IF;
-
   v_old_group_id := v_me.group_id;
 
   UPDATE public.members
-  SET group_id = v_new_group.id, pin_hash = p_new_pin_hash
+  SET group_id = v_new_group.id
   WHERE id = v_me.id
   RETURNING * INTO v_me;
 
@@ -763,7 +766,7 @@ $$;
 GRANT EXECUTE ON FUNCTION public.rpc_create_group(text, text, text, text, numeric, numeric, numeric, date, date, boolean, jsonb, text, text) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.rpc_get_hot_clubs(int, date) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.rpc_join_group(text, text, text, text, numeric, numeric, numeric, date, date, boolean, jsonb, text) TO anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.rpc_switch_group(text, text, text, text) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.rpc_switch_group(text, text) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.rpc_login(text, text, text) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.rpc_logout(text) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.rpc_get_me(text) TO anon, authenticated;

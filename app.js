@@ -160,15 +160,21 @@
     return result;
   }
 
-  async function hashPin(code, name, pin) {
-    const raw = `marry-me:${String(code).trim().toUpperCase()}:${String(name).trim()}:${String(pin).trim()}`;
+  async function sha256Hex(raw) {
     if (window.crypto && window.crypto.subtle) {
       const buf = await window.crypto.subtle.digest("SHA-256", new TextEncoder().encode(raw));
       return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, "0")).join("");
     }
-    // UTF-8 byte string for fallback
     const utf8 = unescape(encodeURIComponent(raw));
     return sha256Fallback(utf8);
+  }
+
+  async function hashPin(name, pin) {
+    return sha256Hex(`marry-me:v2:${String(name).trim()}:${String(pin).trim()}`);
+  }
+
+  async function hashPinLegacy(code, name, pin) {
+    return sha256Hex(`marry-me:${String(code).trim().toUpperCase()}:${String(name).trim()}:${String(pin).trim()}`);
   }
 
   function genGroupCode() {
@@ -1308,8 +1314,6 @@
     $("appView").hidden = true;
     $("authView").hidden = false;
     const reg = loadDeviceMember();
-    const savedCode = inviteCodeParam || reg?.code || loadLastCode();
-    if (savedCode && $("l_code") && !$("l_code").value) $("l_code").value = savedCode;
     if (reg?.name && $("l_name") && !$("l_name").value) $("l_name").value = reg.name;
     if (inviteCodeParam && !reg) {
       if ($("s_code")) $("s_code").value = inviteCodeParam;
@@ -1510,7 +1514,7 @@
     });
   });
 
-  ["l_name", "l_pin", "l_code", "s_name", "s_pin", "s_code"].forEach((id) => {
+  ["l_name", "l_pin", "s_name", "s_pin", "s_code"].forEach((id) => {
     $(id)?.addEventListener("input", syncAuthReveals);
     $(id)?.addEventListener("change", syncAuthReveals);
   });
@@ -1522,25 +1526,31 @@
 
   $("loginForm").addEventListener("submit", async (e) => {
     e.preventDefault();
-    const code = $("l_code").value.trim().toUpperCase();
     const name = $("l_name").value.trim();
     const pin = $("l_pin").value.trim();
-    if (!code || !name || !/^\d{4,6}$/.test(pin)) {
-      toast("참여 코드, 닉네임, 비밀번호(숫자 4~6자리)를 확인해 주세요");
+    if (!name || !/^\d{4,6}$/.test(pin)) {
+      toast("닉네임과 비밀번호(숫자 4~6자리)를 확인해 주세요");
       return;
     }
     const btn = $("loginSubmit");
     btn.disabled = true;
     try {
-      const pinHash = await hashPin(code, name, pin);
-      const res = await callRpc("rpc_login", { p_code: code, p_name: name, p_pin_hash: pinHash });
+      const pinHash = await hashPin(name, pin);
+      const lastCode = loadDeviceMember()?.code || loadLastCode() || "";
+      const legacyHash = lastCode ? await hashPinLegacy(lastCode, name, pin) : null;
+      const res = await callRpc("rpc_login", {
+        p_name: name,
+        p_pin_hash: pinHash,
+        p_legacy_pin_hash: legacyHash,
+      });
+      const code = res.group?.code || lastCode;
       saveSession(res.token, code);
       saveDeviceMember({ name, code });
       await loadMe(res.token);
       toast(`${nickOf(S.member)}님, 환영해요!`);
     } catch (err) {
       if (err.message === "SCHEMA_MISSING") {
-        showAuth("Supabase에 schema.sql을 먼저 실행해 주세요.");
+        showAuth("Supabase SQL Editor에서 schema.sql을 먼저 실행해 주세요.");
       } else {
         toast(err.message || "로그인에 실패했어요");
       }
@@ -1593,7 +1603,7 @@
     const btn = $("signupSubmit");
     btn.disabled = true;
     try {
-      const pinHash = await hashPin(code, name, pin);
+      const pinHash = await hashPin(name, pin);
       const rpcName = isJoin ? "rpc_join_group" : "rpc_create_group";
       const deviceId = getDeviceId();
       const basePayload = {
@@ -2257,28 +2267,21 @@
     $("joinClubForm").addEventListener("submit", async (e) => {
       e.preventDefault();
       const newCode = $("jc_code").value.trim().toUpperCase();
-      const pin = $("jc_pin").value.trim();
-      if (!newCode || !/^\d{4,6}$/.test(pin)) {
-        toast("참여 코드와 비밀번호(숫자 4~6자리)를 확인해 주세요");
+      if (!newCode) {
+        toast("참여 코드를 입력해 주세요");
         return;
       }
       const btn = $("joinClubSubmit");
       btn.disabled = true;
       try {
-        const oldCode = S.group?.code || "";
-        const loginName = S.member?.name || "";
-        const oldPinHash = await hashPin(oldCode, loginName, pin);
-        const newPinHash = await hashPin(newCode, loginName, pin);
         const res = await callRpc("rpc_switch_group", {
           p_token: S.token,
           p_new_code: newCode,
-          p_old_pin_hash: oldPinHash,
-          p_new_pin_hash: newPinHash,
         });
         S.group = res.group;
         S.member = res.member;
         saveSession(S.token, res.group.code);
-        saveDeviceMember({ name: loginName, code: res.group.code });
+        saveDeviceMember({ name: S.member.name, code: res.group.code });
         $("joinClubForm").reset();
         setJoinClubOpen(false);
         render();
