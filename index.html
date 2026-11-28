@@ -613,6 +613,19 @@
     </div>
   </div>
 
+  <div class="cheer-pop" id="cheerPop" hidden>
+    <div class="cheer-pop-bg" id="cheerPopBg"></div>
+    <div class="cheer-pop-card" role="alertdialog" aria-modal="true" aria-labelledby="cheerPopTitle" aria-describedby="cheerPopText">
+      <div class="cheer-pop-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 21s-7.5-4.6-10-9.3C.4 8.4 2.3 4.5 6 4.5c2.1 0 3.4 1.1 4 2.1.6-1 1.9-2.1 4-2.1 3.7 0 5.6 3.9 4 7.2C19.5 16.4 12 21 12 21z"/></svg>
+      </div>
+      <p class="cheer-pop-title" id="cheerPopTitle"></p>
+      <p class="cheer-pop-text" id="cheerPopText"></p>
+      <span class="cheer-pop-time" id="cheerPopTime"></span>
+      <button type="button" class="primary full" id="cheerPopOk">고마워요</button>
+    </div>
+  </div>
+
   <div class="toast" id="toast" role="status" hidden></div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>

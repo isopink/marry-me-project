@@ -1047,19 +1047,88 @@
     $("cheerTo").innerHTML = `<option value="">클럽 전체</option>` + others.map((m) => `<option value="${esc(m.id)}">${esc(nickOf(m))}에게</option>`).join("");
     if ([...$("cheerTo").options].some((o) => o.value === prevVal)) $("cheerTo").value = prevVal;
 
-    // Cheers feed
+    // Cheers feed (1:1 cheers are only visible to sender and receiver)
     const cheers = S.club.cheers || [];
+    const myId = S.member?.id;
     $("cheerList").innerHTML = cheers.length
-      ? cheers.map((c) => `
-        <div class="cheer-item">
+      ? cheers.map((c) => {
+        const toMe = c.to_member && c.to_member === myId;
+        const target = !c.to_member ? " → 전체" : toMe ? " → 나" : ` → ${esc(c.to_name || "")}`;
+        return `
+        <div class="cheer-item${c.to_member ? " is-private" : ""}">
           <div class="cheer-meta">
-            <span><strong>${esc(c.from_name)}</strong>${c.to_name ? ` → ${esc(c.to_name)}` : " → 전체"}</span>
+            <span><strong>${esc(c.from_name)}</strong>${target}${c.to_member ? `<em class="cheer-private">둘만 보여요</em>` : ""}</span>
             <span>${relTime(c.created_at)}</span>
           </div>
           <div>${esc(c.text)}</div>
         </div>
-      `).join("")
+      `;
+      }).join("")
       : `<div class="empty">아직 응원 메시지가 없어요. 첫 응원을 남겨 보세요!</div>`;
+    queueCheerPopups();
+  }
+
+  /* ---------- 1:1 Cheer Popup Alerts ---------- */
+  const SEEN_CHEERS_KEY = "marry_me_seen_cheers_v1";
+  let cheerPopQueue = [];
+  let cheerPopOpen = false;
+
+  function loadSeenCheers() {
+    try {
+      const all = JSON.parse(localStorage.getItem(SEEN_CHEERS_KEY) || "{}");
+      return all[S.member?.id] || null;
+    } catch { return null; }
+  }
+  function saveSeenCheers(ids) {
+    try {
+      const all = JSON.parse(localStorage.getItem(SEEN_CHEERS_KEY) || "{}");
+      all[S.member.id] = ids.slice(-100);
+      localStorage.setItem(SEEN_CHEERS_KEY, JSON.stringify(all));
+    } catch {}
+  }
+
+  function queueCheerPopups() {
+    if (!S.member?.id || !$("cheerPop")) return;
+    const seen = loadSeenCheers() || [];
+    const recentLimit = Date.now() - 3 * 86400000;
+    const fresh = (S.club.cheers || [])
+      .filter((c) => c.to_member === S.member.id && c.from_member !== S.member.id)
+      .filter((c) => !seen.includes(String(c.id)) && !cheerPopQueue.some((q) => q.id === c.id))
+      .filter((c) => new Date(c.created_at).getTime() >= recentLimit)
+      .sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+    if (!fresh.length) return;
+    cheerPopQueue.push(...fresh);
+    if (!cheerPopOpen) showNextCheerPop();
+  }
+
+  function showNextCheerPop() {
+    const c = cheerPopQueue.shift();
+    const el = $("cheerPop");
+    if (!c) {
+      cheerPopOpen = false;
+      el.classList.remove("is-shown");
+      setTimeout(() => { if (!cheerPopOpen) el.hidden = true; }, 250);
+      return;
+    }
+    cheerPopOpen = true;
+    $("cheerPopTitle").textContent = `${c.from_name}님이 응원을 보냈어요`;
+    $("cheerPopText").textContent = c.text;
+    $("cheerPopTime").textContent = relTime(c.created_at);
+    $("cheerPopOk").textContent = cheerPopQueue.length ? `다음 응원 보기 (${cheerPopQueue.length})` : "고마워요";
+    $("cheerPopOk").dataset.cheerId = String(c.id);
+    el.hidden = false;
+    el.classList.remove("is-shown");
+    void el.offsetWidth;
+    el.classList.add("is-shown");
+  }
+
+  function ackCheerPop() {
+    const id = $("cheerPopOk").dataset.cheerId;
+    if (id) {
+      const seen = loadSeenCheers() || [];
+      if (!seen.includes(id)) saveSeenCheers([...seen, id]);
+    }
+    showNextCheerPop();
   }
 
   /* ---------- Rule-Based Meal Recommendations (No AI) ---------- */
@@ -2533,7 +2602,7 @@
       cheerExpanded = false;
       syncCheerReveal();
       renderClub();
-      toast("응원을 보냈어요!");
+      toast(toMember ? `${$("cheerTo").selectedOptions[0]?.textContent.replace(/에게$/, "") || "친구"}님에게만 응원을 보냈어요` : "응원을 보냈어요!");
     } catch (err) {
       toast(err.message || "응원 전송에 실패했어요");
     } finally {
@@ -2692,6 +2761,16 @@
       }
     });
   }
+
+  /* ---------- Cheer popup wiring + periodic club refresh ---------- */
+  if ($("cheerPopOk")) $("cheerPopOk").onclick = ackCheerPop;
+  if ($("cheerPopBg")) $("cheerPopBg").onclick = ackCheerPop;
+  setInterval(() => {
+    if (S.token && !document.hidden && !$("appView").hidden) refreshClub(true);
+  }, 45000);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && S.token && !$("appView").hidden) refreshClub(true);
+  });
 
   /* ---------- Service Worker Registration ---------- */
   if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {

@@ -593,6 +593,7 @@ BEGIN
   FROM (
     SELECT * FROM public.cheers
     WHERE group_id = v_me.group_id
+      AND (to_member IS NULL OR to_member = v_me.id OR from_member = v_me.id)
     ORDER BY created_at DESC
     LIMIT 30
   ) c

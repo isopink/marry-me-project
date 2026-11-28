@@ -1993,6 +1993,101 @@ button.brand:active {
   justify-content: space-between;
   gap: 8px;
 }
+.cheer-private {
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--red);
+  background: var(--red-soft);
+  padding: 2px 7px;
+  border-radius: 999px;
+  margin-left: 6px;
+}
+
+/* 1:1 cheer popup alert */
+.cheer-pop {
+  position: fixed;
+  inset: 0;
+  z-index: 400;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+.cheer-pop[hidden] {
+  display: none;
+}
+.cheer-pop-bg {
+  position: absolute;
+  inset: 0;
+  background: rgba(17, 17, 17, 0.45);
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+.cheer-pop-card {
+  position: relative;
+  width: 100%;
+  max-width: 340px;
+  background: #FFFFFF;
+  border-radius: 28px;
+  padding: 30px 24px 22px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+  opacity: 0;
+  transform: scale(0.92) translateY(12px);
+  transition: opacity 0.25s ease, transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.cheer-pop.is-shown .cheer-pop-bg {
+  opacity: 1;
+}
+.cheer-pop.is-shown .cheer-pop-card {
+  opacity: 1;
+  transform: none;
+}
+.cheer-pop-icon {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: var(--red-soft);
+  color: var(--red);
+  display: grid;
+  place-items: center;
+}
+.cheer-pop-icon svg {
+  width: 28px;
+  height: 28px;
+}
+.cheer-pop.is-shown .cheer-pop-icon svg {
+  animation: cheerBeat 1.2s ease-in-out 0.2s 2;
+}
+@keyframes cheerBeat {
+  0%, 100% { transform: scale(1); }
+  25% { transform: scale(1.18); }
+  50% { transform: scale(0.96); }
+}
+.cheer-pop-title {
+  margin: 6px 0 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.cheer-pop-text {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--ink);
+  line-height: 1.45;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.cheer-pop-time {
+  font-size: 12px;
+  color: var(--muted);
+  margin-bottom: 8px;
+}
 
 /* ---------- RECORDS TAB ---------- */
 .wstats {
