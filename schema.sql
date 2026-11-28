@@ -696,10 +696,74 @@ AS $$
   ) top_clubs;
 $$;
 
+-- 12c. RPC: Switch / join another club later (preserves all existing day_logs, safely re-hashes PIN for new code)
+CREATE OR REPLACE FUNCTION public.rpc_switch_group(
+  p_token text,
+  p_new_code text,
+  p_old_pin_hash text,
+  p_new_pin_hash text
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_me public.members;
+  v_old_group_id uuid;
+  v_new_code text := upper(trim(COALESCE(p_new_code, '')));
+  v_new_group public.groups;
+BEGIN
+  SELECT mem.* INTO v_me
+  FROM public.member_sessions s
+  JOIN public.members mem ON mem.id = s.member_id
+  WHERE s.token = p_token;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'UNAUTHORIZED';
+  END IF;
+
+  IF v_me.pin_hash <> p_old_pin_hash THEN
+    RAISE EXCEPTION '비밀번호가 일치하지 않아요.';
+  END IF;
+
+  SELECT * INTO v_new_group FROM public.groups WHERE code = v_new_code;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION '존재하지 않는 참여 코드예요.';
+  END IF;
+
+  IF v_new_group.id = v_me.group_id THEN
+    RAISE EXCEPTION '이미 참여 중인 클럽이에요.';
+  END IF;
+
+  IF EXISTS (SELECT 1 FROM public.members WHERE group_id = v_new_group.id AND name = v_me.name) THEN
+    RAISE EXCEPTION '해당 클럽에 이미 같은 닉네임이 있어요.';
+  END IF;
+
+  v_old_group_id := v_me.group_id;
+
+  UPDATE public.members
+  SET group_id = v_new_group.id, pin_hash = p_new_pin_hash
+  WHERE id = v_me.id
+  RETURNING * INTO v_me;
+
+  -- Remove old solo group if no members remain
+  IF NOT EXISTS (SELECT 1 FROM public.members WHERE group_id = v_old_group_id) THEN
+    DELETE FROM public.groups WHERE id = v_old_group_id;
+  END IF;
+
+  RETURN jsonb_build_object(
+    'group', jsonb_build_object('id', v_new_group.id, 'code', v_new_group.code, 'name', v_new_group.name, 'created_at', v_new_group.created_at),
+    'member', public._member_json(v_me)
+  );
+END;
+$$;
+
 -- 13. Grant execute permissions to anon & authenticated
 GRANT EXECUTE ON FUNCTION public.rpc_create_group(text, text, text, text, numeric, numeric, numeric, date, date, boolean, jsonb, text, text) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.rpc_get_hot_clubs(int, date) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.rpc_join_group(text, text, text, text, numeric, numeric, numeric, date, date, boolean, jsonb, text) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.rpc_switch_group(text, text, text, text) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.rpc_login(text, text, text) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.rpc_logout(text) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.rpc_get_me(text) TO anon, authenticated;

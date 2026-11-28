@@ -339,6 +339,61 @@ button {
 }
 
 /* ---------- Banners & Alerts ---------- */
+.install-banner {
+  background: var(--ink);
+  color: #FFFFFF;
+  border-radius: 20px;
+  padding: 15px 14px 15px 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  box-shadow: 0 8px 22px rgba(17, 17, 17, 0.14);
+  animation: fadeUp 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.install-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.install-body strong {
+  font-size: 14px;
+  font-weight: 800;
+  color: #FFFFFF;
+}
+.install-body span {
+  font-size: 12px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.78);
+  line-height: 1.4;
+}
+.install-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+.install-cta {
+  background: var(--red);
+  color: #FFFFFF;
+  border-radius: 11px;
+  padding: 8px 13px;
+  font-size: 13px;
+  font-weight: 700;
+  transition: transform 0.12s;
+}
+.install-cta:active {
+  transform: scale(0.95);
+}
+.install-banner .x {
+  color: rgba(255, 255, 255, 0.7);
+}
+.install-banner .x:active {
+  background: rgba(255, 255, 255, 0.12);
+  color: #FFFFFF;
+}
+
 .banner {
   border-radius: var(--r-md);
   background: var(--surface);

@@ -185,6 +185,18 @@
     </header>
 
     <main class="main-content">
+      <!-- PWA Install Guide Banner (shown only in mobile browser, hidden once installed or dismissed) -->
+      <div id="installBanner" class="install-banner" hidden>
+        <div class="install-body">
+          <strong id="installTitle">홈 화면에 추가해 앱처럼 써보세요</strong>
+          <span id="installDesc">하단 공유(□↑) 버튼을 눌러 홈 화면에 추가할 수 있어요</span>
+        </div>
+        <div class="install-actions">
+          <button type="button" class="install-cta" id="installActionBtn" hidden>설치</button>
+          <button type="button" class="x" id="installCloseBtn" aria-label="안내 닫기">×</button>
+        </div>
+      </div>
+
       <div id="banner" class="banner" hidden></div>
 
       <!-- ==================== TAB 1: 홈 (오늘 요약) ==================== -->
@@ -366,6 +378,20 @@
                 <svg class="ic ic-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
               </span>
             </button>
+            <button type="button" class="ghost full" id="toggleJoinClubBtn">참여 코드로 다른 클럽 합류하기</button>
+            <div class="reveal-wrap" id="joinClubWrap">
+              <div class="reveal-inner">
+                <form id="joinClubForm" class="form" style="padding-top:6px">
+                  <label class="half">참여 코드<input id="jc_code" required autocomplete="off" autocapitalize="characters"></label>
+                  <label class="half">내 비밀번호<input id="jc_pin" type="password" inputmode="numeric" pattern="[0-9]{4,6}" minlength="4" maxlength="6" required></label>
+                  <div class="wide" style="font-size:12px;color:var(--muted)">지금까지 기록한 식단과 체중은 그대로 옮겨져요</div>
+                  <div class="actions">
+                    <button type="button" class="ghost" id="cancelJoinClubBtn">취소</button>
+                    <button type="submit" class="primary grow" id="joinClubSubmit">클럽 합류하기</button>
+                  </div>
+                </form>
+              </div>
+            </div>
           </div>
 
           <div id="clubWinner" class="winner-card"></div>

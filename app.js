@@ -8,6 +8,7 @@
   const LAST_CODE_KEY = "marry_me_last_code_v1";
   const DEVICE_ID_KEY = "marry_me_device_id_v1";
   const DEVICE_MEMBER_KEY = "marry_me_device_member_v1";
+  const INSTALL_DISMISSED_KEY = "marry_me_install_dismissed_v1";
   const MEALS = [["b", "아침"], ["l", "점심"], ["d", "저녁"], ["s", "간식"]];
   const MACROS = [["p", "단백질"], ["c", "탄수화물"], ["f", "지방"]];
   const WD = "일월화수목금토";
@@ -541,6 +542,10 @@
       const c = { id: uid8(), from_member: "m-me", from_name: myNick, to_member: p.p_to_member, to_name: p.p_to_member ? "친구" : null, text: p.p_text, created_at: new Date().toISOString() };
       DEMO_DB.cheers.unshift(c);
       return c;
+    }
+    if (fn === "rpc_switch_group") {
+      DEMO_DB.group = { id: "demo-g2", code: String(p.p_new_code || "MM9999").toUpperCase(), name: "함께 달리는 클럽" };
+      return { group: DEMO_DB.group, member: DEMO_DB.member };
     }
     if (fn === "rpc_get_hot_clubs") {
       return [
@@ -1393,6 +1398,7 @@
     $("appView").hidden = false;
     setTab(S.tab);
     render();
+    initInstallBanner();
   }
 
   function setAuthTab(tab) {
@@ -2235,6 +2241,121 @@
   $("copyCodeBtn").onclick = copyInviteCode;
   $("settingsCopyCode").onclick = copyInviteCode;
   $("refreshClubBtn").onclick = () => refreshClub(false);
+
+  // Join another club later (from solo or switching club)
+  const setJoinClubOpen = (open) => {
+    $("joinClubWrap")?.classList.toggle("is-shown", open);
+    if ($("toggleJoinClubBtn")) $("toggleJoinClubBtn").hidden = open;
+    if (open) $("jc_code")?.focus();
+  };
+  if ($("toggleJoinClubBtn")) $("toggleJoinClubBtn").onclick = () => setJoinClubOpen(true);
+  if ($("cancelJoinClubBtn")) $("cancelJoinClubBtn").onclick = () => {
+    $("joinClubForm")?.reset();
+    setJoinClubOpen(false);
+  };
+  if ($("joinClubForm")) {
+    $("joinClubForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const newCode = $("jc_code").value.trim().toUpperCase();
+      const pin = $("jc_pin").value.trim();
+      if (!newCode || !/^\d{4,6}$/.test(pin)) {
+        toast("참여 코드와 비밀번호(숫자 4~6자리)를 확인해 주세요");
+        return;
+      }
+      const btn = $("joinClubSubmit");
+      btn.disabled = true;
+      try {
+        const oldCode = S.group?.code || "";
+        const loginName = S.member?.name || "";
+        const oldPinHash = await hashPin(oldCode, loginName, pin);
+        const newPinHash = await hashPin(newCode, loginName, pin);
+        const res = await callRpc("rpc_switch_group", {
+          p_token: S.token,
+          p_new_code: newCode,
+          p_old_pin_hash: oldPinHash,
+          p_new_pin_hash: newPinHash,
+        });
+        S.group = res.group;
+        S.member = res.member;
+        saveSession(S.token, res.group.code);
+        saveDeviceMember({ name: loginName, code: res.group.code });
+        $("joinClubForm").reset();
+        setJoinClubOpen(false);
+        render();
+        await refreshClub(true);
+        toast("새 클럽에 합류했어요! 기존 기록도 그대로 유지돼요");
+      } catch (err) {
+        if (err.message === "SCHEMA_MISSING") {
+          toast("Supabase SQL Editor에서 schema.sql을 한 번 더 실행해 주세요");
+        } else {
+          toast(err.message || "클럽 합류에 실패했어요");
+        }
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  }
+
+  /* ---------- PWA Add-to-Home-Screen Guide Banner ---------- */
+  let deferredInstallPrompt = null;
+  window.addEventListener("beforeinstallprompt", (e) => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    initInstallBanner();
+  });
+
+  function isStandalonePwa() {
+    return window.matchMedia?.("(display-mode: standalone)")?.matches || window.navigator.standalone === true;
+  }
+
+  function initInstallBanner() {
+    const el = $("installBanner");
+    if (!el) return;
+    if (isStandalonePwa()) { el.hidden = true; return; }
+    try {
+      if (localStorage.getItem(INSTALL_DISMISSED_KEY) === "1") { el.hidden = true; return; }
+    } catch {}
+
+    const ua = navigator.userAgent || "";
+    const isIos = /iPhone|iPad|iPod/i.test(ua);
+    const isKakao = /KAKAOTALK/i.test(ua);
+    const descEl = $("installDesc");
+    const ctaBtn = $("installActionBtn");
+
+    if (deferredInstallPrompt && ctaBtn) {
+      if (descEl) descEl.textContent = "한 번만 설치하면 홈 화면에서 바로 열려요";
+      ctaBtn.hidden = false;
+      ctaBtn.onclick = async () => {
+        try {
+          deferredInstallPrompt.prompt();
+          const res = await deferredInstallPrompt.userChoice;
+          if (res?.outcome === "accepted") {
+            el.hidden = true;
+            try { localStorage.setItem(INSTALL_DISMISSED_KEY, "1"); } catch {}
+          }
+        } catch {}
+        deferredInstallPrompt = null;
+      };
+    } else if (isKakao) {
+      if (descEl) descEl.textContent = "오른쪽 아래 메뉴에서 Safari로 연 뒤 홈 화면에 추가해 주세요";
+      if (ctaBtn) ctaBtn.hidden = true;
+    } else if (isIos) {
+      if (descEl) descEl.textContent = "하단 공유(□↑) 버튼을 눌러 홈 화면에 추가해 보세요";
+      if (ctaBtn) ctaBtn.hidden = true;
+    } else {
+      if (descEl) descEl.textContent = "브라우저 메뉴에서 홈 화면에 추가하면 앱처럼 쓸 수 있어요";
+      if (ctaBtn) ctaBtn.hidden = true;
+    }
+    el.hidden = false;
+  }
+
+  if ($("installCloseBtn")) {
+    $("installCloseBtn").onclick = () => {
+      const el = $("installBanner");
+      if (el) el.hidden = true;
+      try { localStorage.setItem(INSTALL_DISMISSED_KEY, "1"); } catch {}
+    };
+  }
 
   let cheerExpanded = false;
   function syncCheerReveal() {
